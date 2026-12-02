@@ -202,14 +202,33 @@ public final class SiteFrameStrokeAudit {
                     if (!freeze && k % TRACE_STRIDE == 0) traceRow(trace, j, "ADPPi", k, s, sn, filPre, uT);
                 }
                 double[] pre = observe(s, sn); double[] filPreEq = filCentroid(s);
+                // 2026-12-02 SIGN AUDIT (docs/twirl/SIGN_AUDIT_BRIEF_2026-12-02.md, L5/L6): during the stroke, the filament
+                // roll (right-hand about u = barbed) and the lever tip (S2 pivot node M) displacement relative to the bound
+                // site, in the site frame (u, n, u x n) -- the model's counterpart of scripts/structure_swing_handedness.py.
+                double[] snPre = SiteNormalBindSystem.boundSiteNormal(G, s.nSeg, mSel, s.Ract, 1.0, 0.0);
+                double[] tipPre = tipRel(s, snPre); double rollStroke = 0;
+                double[][] prevY = new double[s.nSeg][3];
+                for (int q = 0; q < s.nSeg; q++) ChiralSiteHarness.seedPrevY(G.fil, q, prevY[q]);
                 for (int k = 0; k < relax; k++) {
                     G.mot.nucleotideState.set(mSel, MotorStore.NUC_ADP); step(s, t++);
+                    if (!freeze) { double r = 0; for (int q = 0; q < s.nSeg; q++) r += ChiralSiteHarness.rollIncrementTransported(G.fil, q, prevY[q]); rollStroke += r / s.nSeg; }
                     if (js && k % jsStride == 0) jsFrame(s, jsDir, frameNo, origin, t);
                     if (!freeze && k % TRACE_STRIDE == 0) traceRow(trace, j, "ADP", relax + k, s, sn, filPre, uT);
                 }
                 double[] post = observe(s, sn); double[] filPost = filCentroid(s);
                 boolean stillBound = G.mot.boundSeg.get(mSel) >= 0;
                 double dStroke = dot(sub(filPost, filPreEq), uOf(s)) * 1e3, dTot = dot(sub(filPost, filPre), uOf(s)) * 1e3;
+                if (!freeze && snPre != null && stillBound) {
+                    double[] snPost = SiteNormalBindSystem.boundSiteNormal(G, s.nSeg, mSel, s.Ract, 1.0, 0.0);
+                    double[] D = sub(tipRel(s, snPost), tipPre), uu = uOf(s), nn = { snPre[0], snPre[1], snPre[2] };
+                    double[] tt = { uu[1]*nn[2]-uu[2]*nn[1], uu[2]*nn[0]-uu[0]*nn[2], uu[0]*nn[1]-uu[1]*nn[0] };   // u x n
+                    double dz = dot(D, uu) * 1e3, dt = dot(D, tt) * 1e3, rollDeg = Math.toDegrees(rollStroke);
+                    System.out.printf(Locale.US, "      SIGN AUDIT  sg %+.0f  psi %+.1f deg | lever tip vs site: du %+7.3f nm  d(u x n) %+7.3f nm"
+                            + "  psi_model = atan2 %+7.2f deg (%s swing) | filament: axial %+7.3f nm, roll %+8.4f deg (%s)%n",
+                            s.e.hc.get(27*s.N+mSel), Math.toDegrees(s.e.hp.get(3)), dz, dt, Math.toDegrees(Math.atan2(dt, dz)),
+                            dz*dt > 0 ? "RIGHT" : "LEFT", dStroke, rollDeg,
+                            Math.abs(rollDeg) < 1e-6 ? "no roll" : (rollDeg*dStroke > 0 ? "RIGHT-handed" : "LEFT-handed"));
+                }
                 double az = physAzim(s, sn);
                 System.out.printf(Locale.US, "    %9.1f %+8.2f %+8.2f %+8.2f %+9.1f %+9.1f %+10.2f%s%n",
                         az, post[0]-pre[0], pre[1], post[1], pre[3], post[3], dStroke, stillBound ? "" : "   ** DETACHED **");
@@ -797,6 +816,11 @@ public final class SiteFrameStrokeAudit {
         pr[0] /= pl; pr[1] /= pl; pr[2] /= pl;
         double[] q = { u[1]*pr[2]-u[2]*pr[1], u[2]*pr[0]-u[0]*pr[2], u[0]*pr[1]-u[1]*pr[0] };
         return Math.toDegrees(Math.atan2(sn[0]*q[0]+sn[1]*q[1]+sn[2]*q[2], sn[0]*pr[0]+sn[1]*pr[1]+sn[2]*pr[2]));
+    }
+    /** Lever tip (S2 pivot node M) minus the bound site point, lab frame (um). */
+    static double[] tipRel(S s, double[] sn) {
+        int N = s.N, M = s.M, m = s.m;
+        return new double[]{ s.e.nodes.get((3*M)*N+m) - sn[3], s.e.nodes.get((3*M+1)*N+m) - sn[4], s.e.nodes.get((3*M+2)*N+m) - sn[5] };
     }
     static double[] uOf(S s) {
         int bs = Math.max(0, s.G.mot.boundSeg.get(s.m));

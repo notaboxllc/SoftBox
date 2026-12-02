@@ -1,5 +1,22 @@
 # Soft Box Project Journal
 
+### 2026-12-02 (pm) — Independent review in; swing-tilt sign mapping checked end to end (structure + model): no sign error
+
+ChatGPT's review (`docs/twirl/SIGN_AUDIT_INDEPENDENT_REVIEW_2026-12-02.md`, merged from main) found no sign error in
+the actin helix, site frame or read-out; the weakest link was the psi mapping. Done today
+(`docs/twirl/SIGN_AUDIT_FOLLOWUP_2026-12-02.md`):
+- **Structure** (`scripts/structure_swing_handedness.py`, 8R9V -> 8RBF, CA only): actin -166.7 deg / 28 A (left-handed),
+  strands +26.5 deg (right-handed); polarity from SD2->SD3 and from the lever tip agree; the swing is RIGHT-handed for
+  the lever tip, lever helix and converter (psi_struct +1.6 to +10 deg depending on where the tangent is taken).
+- **Model** (`-stroke-fixture`, one motor, Brownian off, 4 azimuths, psi -4/0/+4, new SIGN AUDIT line): +psi moves the
+  lever tip right-handed relative to the site AND makes the filament roll more right-handed at EVERY site. The mapping
+  structure -> psi -> twirl keeps its sign. sg = +1 for every motor (a rotation cannot flip a triple product).
+- **New:** the single-stroke roll is dominated by a psi-INDEPENDENT, site-dependent term (up to 16 deg per stroke) whose
+  sign is OPPOSITE to a rigid-screw expectation; it averages out over a lawn (psi0 null). Mechanism untested
+  (hypothesis: radial S2 pull on the off-axis lever tip).
+- Repo: `threejs_*` viewer symlinks now ignored; brief clarifies rigor heads are ~93 % of bound time (the review misread
+  "detach cause rigor" = rupture).
+
 ### 2026-12-02 — LOWATP10_PAIR finished: psi +4 twirls RIGHT-handed at Beausang's speed; psi 0 null; handedness re-verified
 
 **Result (6 x 3 s, 10 uM, d400, canon v5, rupture off; finished 2026-11-14, every run launched once, 0 invalid).**

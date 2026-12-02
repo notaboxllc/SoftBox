@@ -9,6 +9,8 @@ __pycache__/
 threejs_v1*/
 threejs_v2*/
 threejs_*/
+# viewer links made by park_queue.sh: symlinks are not matched by a trailing-slash pattern
+threejs_*
 .last_run_status
 hs_err_pid*.log
 scratch_*/

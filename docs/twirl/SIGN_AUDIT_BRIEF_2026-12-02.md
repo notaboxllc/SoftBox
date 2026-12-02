@@ -36,6 +36,10 @@ swing tilt into the model. jba wants the whole chain re-checked.
 - **The only chiral input in canon v5 is the swing-plane tilt ψ = +4°.** It rotates the docked head's target frame
   about its long axis, so the lever swing gains a component tangential to the filament surface. The old stroke skew ε
   is set to 0. Twirl handedness is therefore an output of the model, with its sign taken from structure (§5).
+- **Rigor heads are present and long-lived.** At 10 µM ATP, about 93 % of bound head-time is spent in the
+  no-nucleotide (rigor) state, waiting for ATP (ψ+4 lawn 02: NONE / ADP·Pi / ADP = 1232 / 6 / 82 million head-steps).
+  The summary line "detach cause ATP/rigor/other" counts how heads LEAVE; "rigor" there means mechanical rupture,
+  which is switched off. It does not mean there are no rigor heads.
 - **Not in the model:** two-headed myosin, rigor rupture (off), and motor–actin sterics. The capture zone is broad,
   about 85° wide (see `docs/twirling/LATTICE_AUDIT_2026-11-05.md`).
 
