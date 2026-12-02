@@ -269,6 +269,14 @@ For each link: what to check, where it lives, and what we believe. Mark each one
 
 ## 9. How to reproduce
 
+**Data on GitHub:** `RUN_LOGS/` is not in git. The outputs for every run cited here, plus probe tracks extracted from
+the frames, are in `data/twirl_audit_2026-12-02/` (see its README). The paths under `RUN_LOGS/` in this brief refer to
+the originals on our machine.
+
+```
+python3 scripts/twirl_handedness_frames.py --tsv data/twirl_audit_2026-12-02/*/probe_track.tsv
+```
+
 ```
 # per-run numbers
 grep -E "TWIRL|full-run LS|FILAMENT HEIGHT" RUN_LOGS/motor_audit/campaigns_2026-11/LOWATP10_PAIR/*/summary.txt

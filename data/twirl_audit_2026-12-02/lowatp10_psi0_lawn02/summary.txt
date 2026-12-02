@@ -1,0 +1,20 @@
+STOP=MAX_STEPS  steps=24000001  t=3.0000 s  wall=366918 s
+net forward = +0.71877 um   |centroid displacement| = 0.71916 um   path length = 3722.5148 um
+live-axis cumulative forward = +0.71690 um
+full-run LS velocity = +0.2233 um/s
+avgBound = 57.9616  max simultaneous = 80   captures = 8100  detachments = 8046  strokes = 8090
+P(0 bound)=0.0001 P(1)=0.0000 P(>=2)=0.9999 P(>=5)=0.9996
+mean axial force per bound head = -0.0006 pN  (pos 692284066 / neg 698793398 samples)
+azimuth occupancy lower/side/upper = 710639554 / 492109084 / 188328827
+nucleotide occupancy (bound) NONE/ATP/ADPPi/ADP = 1299277908 / 0 / 6445570 / 85353987
+mean residence = 171809.3 steps (21476.17 us)   detach cause ATP/rigor/other = 8046 / 0 / 0
+z range = [-0.00572, 0.17783] um   contour = 4.21200 um   end-to-end = 4.06691 um   mean bend = 8.25 deg
+TWIRL: net roll = -1.2263 rad (-0.1952 turns)  Omega = -0.4088 rad/s  turns/um = -0.2715
+force excursions: steps >12pN = 2352, >50pN = 23, >200pN = 5 in 4 episodes (of 24000001 steps)
+  peak 1293.3 pN at step 2104441, motor 4437, seg 20, arc 0.0216 um, boundCount 53, bondAge 311423 steps, nuc 0
+invalid = 0  solverFail = 0  max |axial force| = 1277.70 pN  peak |bond force| = 1293.28 pN
+CLASS = B — WEAK GLIDE (positive drift, did not reach 2 um in the horizon)
+FILAMENT HEIGHT (axis above lawn, t >= 0.0050 s, 23960000 samples): p10/p50/p90 = 18.5 / 20.5 / 23.5 nm  mean 21.0 sd 2.3  | in 12-32 nm band 99.5%  floor contact 18.2%  ceiling contact 0.0%
+S2 SWIVEL (4593 motors that were ever solved, of 8400): stroke axis facing barbed (+x) at start 50.1 % / end 50.9 %; mean |change in azimuth| 162.0 deg
+RATE CAPTURE: k0 1.00e+06 /s per site, window 8.0 nm | E = F8 strain + orientation + dock at k_ori 22.4 pN.nm/rad^2 (dock in series with the pliant hinge; bound dock 512) + converter | polarity gate OFF (dock energy)
+  expected attachments (sum k dt) 9083.343
