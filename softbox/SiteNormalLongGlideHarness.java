@@ -176,6 +176,7 @@ public class SiteNormalLongGlideHarness {
     static double S2DIR_GATE_CLI = -1.0;
     static double EP_WIN = 100e-6; static double[] epTPi, epIW, epGeo; static double[] epExtB, epExt2, epExt3; static int[] epNE2, epNE3;
     static double[] epT0, epSumF, epSumF0, epSumF2, epSumF3, epSumF12, epCosStroke, epCosS2;
+    static double[] epJ0, epJ2, epJ3, epJW;   // axial roll-torque sums by phase (N.m per sample), 2026-12-02
     static int[] epN, epN0, epN2, epN3; static boolean[] epOn;
     // TETHER CURVE: for bound RIGOR heads, mean push vs s = (P - E).(-u): the pivot's offset from the motor base along the
     // GLIDE direction (nm). s > 0: the S2 points along the glide (anchor geometry); s < 0: against it (muscle geometry).
@@ -1257,6 +1258,11 @@ public class SiteNormalLongGlideHarness {
         // binds is already pushing in the PRE-stroke state (nuc = ADP.Pi, index 2), whereas the stroke can only
         // act AFTER the ADP.Pi->ADP transition (index 3). Indexed by nucleotideState.
         double[] faxByNuc = new double[4]; long[] nByNuc = new long[4];
+        // ROLL TORQUE BY STATE (2026-12-02, read-only diagnostic): per-step SUM over bound heads of the bond's axial couple
+        // on its segment, (bondData 9..11) . u_seg, i.e. torque about the filament axis (+ = right-hand about the barbed
+        // direction). With the pointed-first glide, + roll is LEFT-handed. Divided by the total roll drag it predicts
+        // the roll each state drives (Brownian and wall torques excluded), checked against the measured roll.
+        double[] tqByNuc = new double[4];
         // HEAD-AXIS DIAGNOSTIC: d = xHeadHat . eup, binned over [-1,1]. d>0 = head axis points AWAY from the
         // mat (binds the NEAR/lower face); d<0 = points toward the mat (binds the FAR/upper face), because
         // the bound head sits 3.5 nm outward along the site normal with xHeadHat ~ -n_site.
@@ -1439,6 +1445,9 @@ public class SiteNormalLongGlideHarness {
                 if (nuState >= 0 && nuState < 4) { faxByNuc[nuState] += fax; nByNuc[nuState]++; }
                 if (nuState >= 0 && nuState < 4)
                     fmagByNuc[nuState] += Math.sqrt(sq(G.bondData.get(d+6)) + sq(G.bondData.get(d+7)) + sq(G.bondData.get(d+8)));
+                if (nuState >= 0 && nuState < 4)
+                    tqByNuc[nuState] += G.bondData.get(d+9)*G.fil.uVec.get(bs) + G.bondData.get(d+10)*G.fil.uVec.get(nSeg+bs)
+                                      + G.bondData.get(d+11)*G.fil.uVec.get(2*nSeg+bs);
                 if (fax > 0) { faxPos += fax; nPos++; faxP += fax; } else if (fax < 0) { faxNeg += fax; nNeg++; faxN2 += fax; }
                 maxFaxPn = Math.max(maxFaxPn, Math.abs(fax) * 1e12);
                 double fmag = Math.sqrt(sq(G.bondData.get(d+6)) + sq(G.bondData.get(d+7)) + sq(G.bondData.get(d+8))) * 1e12;
@@ -1750,6 +1759,19 @@ public class SiteNormalLongGlideHarness {
                 nByNuc[0]>0 ? fmagByNuc[0]/nByNuc[0]*1e12 : 0.0, nByNuc[0]>0 ? faxByNuc[0]/nByNuc[0]*1e12 : 0.0,
                 nByNuc[0]>0 && fmagByNuc[0]>0 ? faxByNuc[0]/fmagByNuc[0] : 0.0);
         }
+        {   // ---- ROLL TORQUE BY STATE: what each nucleotide state's bonds drive about the filament axis ----
+            double gRoll = 0; for (int s = 0; s < nSeg; s++) gRoll += G.fil.bRotGam.get(s);   // axial roll drag, whole filament
+            double tq0 = 0; for (int k = 0; k < 4; k++) tq0 += tqByNuc[k];
+            double ns = Math.max(1, netSteps), tw = 2*Math.PI*gRoll;
+            String rt = String.format(Locale.US,
+                "ROLL TORQUE BY STATE (bond axial couple on the filament, about the barbed axis; + = LEFT-handed for this pointed-first glide):%n"
+              + "  mean total torque ADP.Pi %+.4f / ADP %+.4f / NONE(rigor) %+.4f pN.nm  =>  drives %+.4f / %+.4f / %+.4f turns%n"
+              + "  all heads %+.4f turns vs measured roll %+.4f turns (gamma_roll %.3e N.m.s; Brownian and wall torques not included)%n",
+                tqByNuc[2]/ns*1e21, tqByNuc[3]/ns*1e21, tqByNuc[0]/ns*1e21,
+                tqByNuc[2]*DT/tw, tqByNuc[3]*DT/tw, tqByNuc[0]*DT/tw, tq0*DT/tw, rollAcc/(2*Math.PI), gRoll);
+            System.out.print("  " + rt.replace("\n  ", "\n    "));
+            sum.append(rt);
+        }
         if (EPISODES > 0) episodesFlush(STEPS * DT);
         if (SWIVEL_CLI) {
             pullDemand();
@@ -2029,9 +2051,10 @@ public class SiteNormalLongGlideHarness {
             epT0 = new double[N]; epSumF12 = new double[N]; epSumF = new double[N]; epSumF0 = new double[N]; epSumF2 = new double[N]; epSumF3 = new double[N];
             epCosStroke = new double[N]; epCosS2 = new double[N]; epExtB = new double[N]; epTPi = new double[N]; epIW = new double[N]; epGeo = new double[4 * N]; epExt2 = new double[N]; epExt3 = new double[N]; epNE2 = new int[N]; epNE3 = new int[N]; epN = new int[N]; epN0 = new int[N]; epN2 = new int[N]; epN3 = new int[N];
             epOn = new boolean[N];
+            epJ0 = new double[N]; epJ2 = new double[N]; epJ3 = new double[N]; epJW = new double[N];
         }
         Path p = Path.of(OUT, "episodes.tsv");
-        if (!Files.exists(p)) Files.writeString(p, "motor\tt_bind_s\tdur_s\tmeanF_pN\tmeanForceDotFil_pN\tmeanF_ADPPi_pN\tmeanF_ADP_pN\tmeanF_rigor_pN\tfrac_ADPPi\tfrac_ADP\tfrac_rigor\tcos_stroke\tcos_S2\tcensored\ts2_ext_bind\ts2_ext_ADPPi\ts2_ext_ADP\tI_ADPPi_pNus\tI_ADPearly_pNus\tI_ADPlate_pNus\tI_rigor_pNus\tbase_perp_h_nm\tbase_perp_z_nm\tbase_ax_nm\ts2_elev_deg\n");
+        if (!Files.exists(p)) Files.writeString(p, "motor\tt_bind_s\tdur_s\tmeanF_pN\tmeanForceDotFil_pN\tmeanF_ADPPi_pN\tmeanF_ADP_pN\tmeanF_rigor_pN\tfrac_ADPPi\tfrac_ADP\tfrac_rigor\tcos_stroke\tcos_S2\tcensored\ts2_ext_bind\ts2_ext_ADPPi\ts2_ext_ADP\tI_ADPPi_pNus\tI_ADPearly_pNus\tI_ADPlate_pNus\tI_rigor_pNus\tbase_perp_h_nm\tbase_perp_z_nm\tbase_ax_nm\ts2_elev_deg\tJ_ADPPi_pNnmus\tJ_ADPearly_pNnmus\tJ_ADPlate_pNnmus\tJ_rigor_pNnmus\n");
         StringBuilder out = new StringBuilder();
         boolean pulled = false;
         for (int m = 0; m < N; m++) {
@@ -2040,6 +2063,7 @@ public class SiteNormalLongGlideHarness {
                 if (!epOn[m]) {   // new episode: orientation at binding
                     if (!pulled) { pullDemand(); pulled = true; }
                     epOn[m] = true; epT0[m] = t * DT; epSumF[m] = epSumF0[m] = epSumF2[m] = epSumF3[m] = epSumF12[m] = 0; epN[m] = epN0[m] = epN2[m] = epN3[m] = 0;
+                    epJ0[m] = epJ2[m] = epJ3[m] = epJW[m] = 0;
                     double ux = G.fil.uVec.get(bs), uy = G.fil.uVec.get(nSeg + bs), uz = G.fil.uVec.get(2 * nSeg + bs);
                     epCosStroke[m] = e.frame.get(m) * ux + e.frame.get(N + m) * uy + e.frame.get(2 * N + m) * uz;
                     double cx = e.nodes.get((3 * M) * N + m) - e.nodes.get(m), cy = e.nodes.get((3 * M + 1) * N + m) - e.nodes.get(N + m);
@@ -2064,6 +2088,12 @@ public class SiteNormalLongGlideHarness {
                 double F = -(G.bondData.get(13 * m + 6) * ux0 + G.bondData.get(13 * m + 7) * uy0 + G.bondData.get(13 * m + 8) * uz0) * 1e12;
                 epSumF12[m] += G.bondData.get(13 * m + 12) * 1e12;
                 int nuc = G.mot.nucleotideState.get(m);
+                {   // axial roll torque of this bond on its segment (+ = right-hand about barbed = LEFT-handed twirl here)
+                    double J = G.bondData.get(13 * m + 9) * ux0 + G.bondData.get(13 * m + 10) * uy0 + G.bondData.get(13 * m + 11) * uz0;
+                    if (nuc == MotorStore.NUC_ADPPI) epJ2[m] += J;
+                    else if (nuc == MotorStore.NUC_ADP) { epJ3[m] += J; if (epTPi[m] < 0 || t * DT - epTPi[m] < EP_WIN) epJW[m] += J; }
+                    else epJ0[m] += J;
+                }
                 epSumF[m] += F; epN[m]++;
                 if (nuc == MotorStore.NUC_NONE || nuc == MotorStore.NUC_ADP) {
                     if (!pulled) { pullDemand(); pulled = true; }
@@ -2098,8 +2128,9 @@ public class SiteNormalLongGlideHarness {
                 epNE2[m] > 0 ? String.format(Locale.US, "%.4f", epExt2[m] / epNE2[m]) : "NA", epNE3[m] > 0 ? String.format(Locale.US, "%.4f", epExt3[m] / epNE3[m]) : "NA"));
         double h = EPISODES * DT * 1e6;   // pN.us per sample
         out.setLength(out.length() - System.lineSeparator().length());
-        out.append(String.format(Locale.US, "\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f%n", epSumF2[m] * h, epIW[m] * h, (epSumF3[m] - epIW[m]) * h, epSumF0[m] * h,
-                epGeo[4 * m], epGeo[4 * m + 1], epGeo[4 * m + 2], epGeo[4 * m + 3]));
+        out.append(String.format(Locale.US, "\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f%n", epSumF2[m] * h, epIW[m] * h, (epSumF3[m] - epIW[m]) * h, epSumF0[m] * h,
+                epGeo[4 * m], epGeo[4 * m + 1], epGeo[4 * m + 2], epGeo[4 * m + 3],
+                epJ2[m] * h * 1e21, epJW[m] * h * 1e21, (epJ3[m] - epJW[m]) * h * 1e21, epJ0[m] * h * 1e21));
     }
     /** S2 extension of motor m: 3D end-to-end (base node 0 -> pivot node M) over the contour (sum of node-to-node lengths). */
     static double s2Ext(ExplicitCompleteMatHarness.ExMat e, int m) {

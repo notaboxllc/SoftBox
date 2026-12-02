@@ -1,5 +1,42 @@
 # Soft Box Project Journal
 
+### 2026-12-02 — LOWATP10_PAIR finished: psi +4 twirls RIGHT-handed at Beausang's speed; psi 0 null; handedness re-verified
+
+**Result (6 x 3 s, 10 uM, d400, canon v5, rupture off; finished 2026-11-14, every run launched once, 0 invalid).**
+v 0.19-0.22 um/s, avgBound ~54, height mean ~21 nm, every detachment ATP-driven. Turns/um, SE from 0.25 s blocks
+(11 per run, first 5 ms burned):
+
+| | lawn 02 | lawn 03 | lawn 04 | pooled |
+|---|---|---|---|---|
+| psi +4 | -2.08 +- 0.54 | -1.11 +- 0.72 | -2.26 +- 0.73 | **-1.82 +- 0.39** |
+| psi 0 | -0.65 +- 0.79 | +0.32 +- 0.84 | -0.23 +- 0.79 | **-0.18 +- 0.47** |
+| paired psi4 - psi0 | -1.44 | -1.43 | -2.03 | **-1.63 +- 0.61** |
+
+- psi +4 twirl exists (4.6 sigma, every lawn) and is RIGHT-handed, about as at saturating ATP (canon v4: -0.9 to -1.7).
+  Beausang 2008 (left-handed, ~+2.1 in our convention) is ~10 sigma away. Lowering ATP to his speed changes neither
+  sign nor (much) size.
+- The tilt causes it: paired -1.63 (2.7 sigma, same sign on all lawns), matching the -1.3 predicted from the 20 uM pilot.
+  psi 0 is consistent with zero: nothing in the model supplies a left-handed twirl at our broad (~85 deg) capture zone.
+- Measured per-lawn SE (0.54-0.84) is better than the pre-campaign +-1.16.
+
+**Handedness re-verified (jba asked: the near-equal magnitude with opposite sign is jarring, and earlier models twirled
+left).** Convention: roll is right-hand about u (barbed, +x); glide is pointed-first (-x), so + roll = omega antiparallel
+to v = LEFT-handed. Independent frames-only readout (probe label azimuth about the barbed axis vs centroid motion; no
+harness roll code; scratch script): psi4 lawn 02 -2.10, psi0 lawn 02 -0.64, psi4 lawn 04 -2.18 turns/um, RIGHT-handed,
+matching the harness. The same readout on the September long run `d800_epsM1p25_fdt_maty6` gives +3.00 turns/um,
+LEFT-handed (harness +2.98). So the convention is unchanged across eras. Every earlier left-handed twirl (Sep-Oct long
+runs, +6-8 turns/um low-ATP pilots) carried `stroke_skew_deg -1.25`, whose sign was CHOSEN left-handed (cryo-EM measured
++1.25); the Nov 3 control was psi = -10 by design. Both structural chiral inputs taken literally (eps +1.25, psi +4) are
+right-handed. The model now reproduces Beausang's own paradox: right-handed stroke, yet left-handed twirl in experiment.
+The magnitude match is not tuned: k ~0.33 turns/um/deg (flexP) x 4 deg ~ 1.3.
+
+**Next (jba 2026-12-02): roll torque by nucleotide state** (Beausang's rigor-drag hypothesis). New read-only diagnostic in
+`SiteNormalLongGlideHarness`: per-step sum of each bound head's axial couple on its segment, (bondData 9..11).u, by state,
+-> summary line "ROLL TORQUE BY STATE" (mean torque and the roll it drives, vs measured roll), plus per-episode
+`J_ADPPi/J_ADPearly/J_ADPlate/J_rigor` (pN.nm.us) in episodes.tsv. canon_gate PASS. Launched 08:39 as
+`campaigns_2026-11/LOWATP10_TORQUE`: the lawn-02 psi4/psi0 pair resumed from the 3.0 s checkpoints (copies) to 3.5 s,
+~11 h. The 10k-step gate run is too short to check the torque total against the roll (Brownian dominates at 1.25 ms).
+
 ### 2026-11-05 — Campaign switched to 10 uM (LOWATP10_PAIR, launched); 20 uM psi0 at 1.29 s; zone + literature
 
 **Decision (jba).** Run the psi4/psi0 pair at **10 uM** instead of 20 uM, lawns 02-04, d400, 3 s, canon v5, rupture
