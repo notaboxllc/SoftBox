@@ -15,8 +15,11 @@ CANON_V4 pilots and one TWIRL_SWIVEL run.
 **Fix (jba: adopt as canon v6).** `RollSpringSystem.transportTwist` + discrete-elastic-rod gradient torques
 (rollParams[3] mode+10). Controls all pass (dipole 0.000, single-segment 1.000, spring term 0.0000, coupling and bend
 unchanged). Canon v6: preset `-rollspring-energy`, row `40 energy`, kernel check, golden re-recorded, gate PASS.
-`-rollspring-legacy -deviate roll_spring` = v5. CPU/GPU `-chain-equiv 5000` (new hot kernel): RUNNING,
-`CANON_V6_PAIR/equiv_v6.log`.
+`-rollspring-legacy -deviate roll_spring` = v5. CPU/GPU `-chain-equiv 5000` (new hot kernel; 5x0.6 um,
+4800 motors, 24 segments, 10 uM): **0 boundSeg / nucleotide mismatches over 3565 bound motor-steps**; filament <= 3.8e-6
+um (legacy-joint control, 1000 steps, same scene: 1.1e-6) -- float32-level, not bit-identical. Head frames decorrelate
+by step 200 in BOTH joints (legacy max|dhc| 0.38 by t=1000), i.e. the documented chaotic free-roll mode in this scene,
+not the new kernel. Logs `CANON_V6_PAIR/equiv_v6.log`, `equiv_legacy.log`.
 
 **Campaigns.** LOWATP5_PAIR (v5) stopped by jba (psi4 lawns 02/03 partial, ~1 day in). New CANON_V6_PAIR: psi+4 lawns
 02-04 at 10 uM, d400, 3 s (LOWATP10_PAIR conditions) + `rigid_psi4_lawn02` (`-filsegs 1 -rigid-len-segs 24`: one
