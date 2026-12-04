@@ -33,8 +33,8 @@ import java.util.function.Supplier;
  * the RUNNER (GPU flags) are recorded but not checked: they are what a campaign varies.
  */
 final class ModelCanon {
-    static final String VERSION = "v5";
-    static final String DATE = "2026-11-03";
+    static final String VERSION = "v6";
+    static final String DATE = "2026-12-04";
 
     /** CANON V4 swing-plane tilt (deg). Sign from structure: right-handed swing (Klebl 2025; 8R9V->8RBF measured +4.5..6.4,
      *  jba 2026-11-03). The twirl handedness is now an OUTPUT; Beausang 2008 measures left-handed for myosin II and V. */
@@ -53,7 +53,7 @@ final class ModelCanon {
             "-stroke-window", "-115,-45", "-convaz-nocomp",
             "-no-rupture",
             "-z-slab-hi-nm", "200",
-            "-rollspring", "-rollstiff", "40", "-pairs", "0.1", "1.0", "0.003" };
+            "-rollspring", "-rollspring-energy", "-rollstiff", "40", "-pairs", "0.1", "1.0", "0.003" };
 
     enum Kind { MODEL, FIXTURE, NUMERICS }
     record Row(String id, Kind kind, String canon, Supplier<String> now, String basis) {}
@@ -129,8 +129,8 @@ final class ModelCanon {
         new Row("pairs_chain", Kind.MODEL, "0.1 1 0.003", () -> SiteNormalLongGlideHarness.PAIRS_CLI == null ? (SiteNormalLongGlideHarness.PAIRS_TABLE != null ? "table" : "default")
                 : g(SiteNormalLongGlideHarness.PAIRS_CLI[0]) + " " + g(SiteNormalLongGlideHarness.PAIRS_CLI[1]) + " " + g(SiteNormalLongGlideHarness.PAIRS_CLI[2]),
                 "flexible chain, thermal Lp ~10 um (2026-11-01)"),
-        new Row("roll_spring", Kind.MODEL, "40", () -> SiteNormalLongGlideHarness.ROLL_SPRING_CLI ? g(SiteNormalLongGlideHarness.ROLL_STIFF_CLI) : "off",
-                "inter-segment twist coupling; without it chain roll is uncoupled"),
+        new Row("roll_spring", Kind.MODEL, "40 energy", () -> SiteNormalLongGlideHarness.ROLL_SPRING_CLI ? g(SiteNormalLongGlideHarness.ROLL_STIFF_CLI) + (SiteNormalLongGlideHarness.ROLL_ENERGY_CLI ? " energy" : "") : "off",
+                "inter-segment twist coupling, energy-based parallel-transport joint (v6; legacy leaked torque dipoles into net roll)"),
         new Row("roll_rest", Kind.MODEL, "derived", () -> Double.isNaN(SiteNormalLongGlideHarness.ROLL_REST_CLI) ? "derived" : g(SiteNormalLongGlideHarness.ROLL_REST_CLI), "-"),
         new Row("rod_rot_fdt", Kind.MODEL, "on", () -> on(ChiralSiteHarness.ROD_FDT), "rotational Brownian at FDT (2026-10-04)"),
         new Row("brownian", Kind.MODEL, "all", () -> SiteNormalLongGlideHarness.FIL_BROWN_ALL && SiteNormalLongGlideHarness.ROLL_BROWN ? "all" : "ABLATED", "-"),
@@ -201,6 +201,13 @@ final class ModelCanon {
         if (!bad.isEmpty()) throw new IllegalStateException("canon " + VERSION + ": kernel buffers disagree with the manifest: " + String.join("; ", bad));
         System.out.printf(Locale.US, "  MANIFEST KERNEL CHECK: kappa %.1f, dock %.0f, psi %+.2f deg, capture k_ori %.2f pN.nm/rad^2 -- as packed%n",
                 kappaJ * 1e21, kDockJ * 1e21, psiRad * 180 / Math.PI, captureKoriJ * 1e21);
+    }
+
+    /** v6: the roll-spring mode packed for the kernel (rollParams[3]) must carry the energy-based joint (+10). */
+    static void verifyRollKernel(int modeRaw) {
+        if (!ACTIVE || !VERIFIED || deviations.contains("roll_spring")) return;
+        if (modeRaw < 10) throw new IllegalStateException("canon " + VERSION + ": rollParams[3]=" + modeRaw + " -- legacy roll joint packed, canon is energy-based");
+        System.out.printf(Locale.US, "  MANIFEST KERNEL CHECK: roll joint mode %d (energy-based) -- as packed%n", modeRaw);
     }
 
     /** JSON block for run_config.json. */

@@ -1,0 +1,15 @@
+  ===== MODEL MANIFEST canon v6 (2026-12-04) : CANONICAL PRESET =====
+  MANIFEST KERNEL CHECK: roll joint mode 12 (energy-based) -- as packed
+  MANIFEST KERNEL CHECK: kappa 23.4, dock 512, psi +4.00 deg, capture k_ori 22.38 pN.nm/rad^2 -- as packed
+  step    2000  t=0.0003 s    forward=-0.0059 um  |d|=0.0084  v_fit=-34.855  v_win=-34.855 um/s  avgBound=0.245 (now 1, max 1)  cap=1  det=0  strokes=1  active=0  inv=0/solv=0    ang=-0.0 deg roll=-0.0382 turns e2e=4.157 bend=4.6 z=[-0.0048,0.0258]
+    steric: motors in contact 0  sum Fz on filament +0.000 pN  Fx +0.000 pN  E 0.00 kT  | filament axis z 12.6 nm above lawn
+    twist: joint twist vs rest rms 1.66 deg  max 4.87 deg  end-to-end excess -26.42 deg
+  step    4000  t=0.0005 s    forward=+0.0004 um  |d|=0.0069  v_fit=+12.915  v_win=+12.915 um/s  avgBound=1.961 (now 5, max 5)  cap=7  det=2  strokes=3  active=0  inv=0/solv=0    ang=-0.0 deg roll=-0.0057 turns e2e=4.145 bend=5.8 z=[-0.0048,0.0383]
+    steric: motors in contact 0  sum Fz on filament +0.000 pN  Fx +0.000 pN  E 0.00 kT  | filament axis z 13.8 nm above lawn
+    twist: joint twist vs rest rms 1.31 deg  max 2.41 deg  end-to-end excess -10.53 deg
+  step    6000  t=0.0008 s    forward=+0.0108 um  |d|=0.0170  v_fit=+17.269  v_win=+17.269 um/s  avgBound=3.777 (now 6, max 8)  cap=11  det=5  strokes=10  active=0  inv=0/solv=0    ang=0.3 deg roll=-0.0020 turns e2e=4.125 bend=5.6 z=[-0.0048,0.0383]
+    steric: motors in contact 0  sum Fz on filament +0.000 pN  Fx +0.000 pN  E 0.00 kT  | filament axis z 19.9 nm above lawn
+    twist: joint twist vs rest rms 1.47 deg  max 3.04 deg  end-to-end excess -11.33 deg
+  step    8000  t=0.0010 s    forward=+0.0120 um  |d|=0.0184  v_fit=+22.428  v_win=+22.428 um/s  avgBound=4.943 (now 11, max 12)  cap=18  det=7  strokes=16  active=0  inv=0/solv=0    ang=-0.3 deg roll=-0.0108 turns e2e=4.130 bend=5.8 z=[-0.0048,0.0383]
+    steric: motors in contact 0  sum Fz on filament +0.000 pN  Fx +0.000 pN  E 0.00 kT  | filament axis z 18.3 nm above lawn
+    twist: joint twist vs rest rms 1.14 deg  max 2.61 deg  end-to-end excess -7.44 deg

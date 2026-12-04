@@ -1,6 +1,6 @@
 # Model canon — the site-normal gliding / twirling model
 
-**Current: canon v5 (2026-11-03).** Source of truth: `softbox/ModelCanon.java`. This document gives the rules and
+**Current: canon v6 (2026-12-04).** Source of truth: `softbox/ModelCanon.java`. This document gives the rules and
 the reasons behind them. The table in the code is authoritative; this file never restates its values except in the
 version history below.
 
@@ -66,6 +66,26 @@ Before launching any new arm, diff its flags against the parent arm. Any feature
 with jba (memory: never-silently-drop-features).
 
 ## Version history
+
+### v6 — 2026-12-04 (energy-based roll-spring joint)
+
+- **Roll spring = energy-based joint** (`-rollspring-energy`, now in the preset; row `roll_spring` reads `40 energy`).
+  Decision by jba. `-rollspring-legacy -deviate roll_spring` reproduces v5.
+  - **Why:** the v5 joint applied each pair's twist torque about the pointed-side segment's axis to both segments and
+    measured twist by projection. On a bent chain that does not conserve angular momentum about the filament: a
+    zero-net torque dipole (+T on segment 0, -T on segment 23) spun a free 24-segment filament at about -16 % of T/gamma,
+    linear and odd in T, gone with the spring off; a torque on one end segment delivered only ~91 % of its roll
+    (`RUN_LOGS/motor_audit/campaigns_2026-12/ROLL_CTL/`, `-roll-ctl`). Found while closing the 10 uM ROLL AUDIT.
+  - **v6 joint:** E = 1/2 k (dphi - rest)^2 with dphi the parallel-transport twist (the frame of one segment carried
+    onto the next by the minimal rotation); torques are the exact energy gradient (discrete elastic rod), checked
+    against finite differences to ~1e-9, summing to zero per pair. Same stiffness (f = 40) and rest twist (-22.5 deg/joint).
+  - **Controls (free filament, no motors):** dipole net roll 0.000 (was -3.9 to -4.4 turns in 0.1 s), one end segment
+    1.000 (was 0.911), spring term 0.0000, segment coupling and mean bend unchanged.
+  - New kernel check: `MANIFEST KERNEL CHECK: roll joint mode 12 (energy-based)`.
+- **Re-baselines every flexible-chain twirl number**, including LOWATP10_PAIR (-1.82 +- 0.39 turns/um) and its psi0 null.
+  Rerun: `RUN_LOGS/motor_audit/campaigns_2026-12/CANON_V6_PAIR/` (psi+4 lawns 02-04, plus a rigid rod of the same
+  contour on lawn 02). LOWATP5_PAIR (v5) was stopped unfinished.
+- Golden re-recorded (`fixtures/canon/v6_lawn02_10k.golden`); gate PASS.
 
 ### v5 — 2026-11-03 (ATP binding rate from single-molecule data)
 

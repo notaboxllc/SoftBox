@@ -1,5 +1,28 @@
 # Soft Box Project Journal
 
+### 2026-12-04 — CANON V6: energy-based roll-spring joint (the v5 joint turned torque dipoles into net roll)
+
+**Finding.** The 10 uM ROLL AUDIT (CPU, 30k steps from the psi0 lawn02 checkpoint) closes only once the roll spring is
+counted: bonds +0.189 turns, roll spring -0.142, Brownian -0.063, sum -0.016 vs transported roll -0.015. A spring
+that is internal to the filament should contribute zero. Free-filament control `-roll-ctl T [-roll-ctl-stride k|-k]`
+(no motors, 0.1 s): a zero-net dipole +T seg 0 / -T seg 23 spun the filament at ~-16 % of T/gamma (3 seeds; k=6/12/23
+scale with separation; linear and odd in T; zero with the spring off). Single end-segment torque delivered 0.91.
+Cause: torque applied about the owner (pointed-side) axis to both segments + projection twist; ~0.6 %/joint at the
+0.11 rad bends. RollSpringNetTorqueProbe had seen spring -15 vs rigid -5.2 turns/um earlier but tested straight chains.
+Also fixed: `-resume` jumped the roll accumulator (seedPrevY now after readState); affected LOWATP10_TORQUE x2, two
+CANON_V4 pilots and one TWIRL_SWIVEL run.
+
+**Fix (jba: adopt as canon v6).** `RollSpringSystem.transportTwist` + discrete-elastic-rod gradient torques
+(rollParams[3] mode+10). Controls all pass (dipole 0.000, single-segment 1.000, spring term 0.0000, coupling and bend
+unchanged). Canon v6: preset `-rollspring-energy`, row `40 energy`, kernel check, golden re-recorded, gate PASS.
+`-rollspring-legacy -deviate roll_spring` = v5. CPU/GPU `-chain-equiv 5000` (new hot kernel): RUNNING,
+`CANON_V6_PAIR/equiv_v6.log`.
+
+**Campaigns.** LOWATP5_PAIR (v5) stopped by jba (psi4 lawns 02/03 partial, ~1 day in). New CANON_V6_PAIR: psi+4 lawns
+02-04 at 10 uM, d400, 3 s (LOWATP10_PAIR conditions) + `rigid_psi4_lawn02` (`-filsegs 1 -rigid-len-segs 24`: one
+rigid rod of the same 4.21 um contour; plain `-filsegs 1` gives 2.1 um). Two GPU jobs at a time. Every v5
+flexible-chain twirl number (LOWATP10_PAIR -1.82 +- 0.39, psi0 null) is superseded pending these.
+
 ### 2026-12-02 (pm) — Independent review in; swing-tilt sign mapping checked end to end (structure + model): no sign error
 
 ChatGPT's review (`docs/twirl/SIGN_AUDIT_INDEPENDENT_REVIEW_2026-12-02.md`, merged from main) found no sign error in

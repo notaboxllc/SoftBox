@@ -166,6 +166,7 @@ public class SiteNormalLongGlideHarness {
     /** -dump-motors <id,id,...>: build the scene exactly as -run would (all CLI flags), print each listed motor's
      *  as-built geometry (base point E, pivot P, stroke axis, S2 direction, cull site) and exit. No stepping, no GPU. */
     static String DUMP_MOTORS = null;
+    static double ROLL_CTL_PNNM = Double.NaN; static int ROLL_CTL_STRIDE = 1, ROLL_CTL_STEPS = 400000, ROLL_CTL_RELAX = 40000;
     static boolean STROKE_FIX = false, FIX_SEARCH = false; static int FIX_RELAX = 8000, FIX_AZIM = 7, FIX_JS_STRIDE = 160; static String FIX_JS = null;
     /** -s2-len <nm>: every motor's free S2 length (nm) at fixed beam M, via ExplicitCompleteMatHarness.applyS2Lawn
      *  (EA/EI fixed, l0 = L/M). 0 = canonical 40 nm builder path (untouched). Sensitivity control (2026-10-09). */
@@ -209,6 +210,7 @@ public class SiteNormalLongGlideHarness {
     static final double HEAD_DRAW_R = TwoBodyConverterMotor.RHEAD_UM;
     /** -norollbrownian: kill ONLY the Brownian torque about the body-fixed axial direction (chanMask[2]). */
     static boolean ROLL_BROWN = true;
+    static boolean ROLL_ENERGY_CLI = false;
     /** -nofilbrownian: kill ALL four filament Brownian channels. */
     static boolean FIL_BROWN_ALL = true;
     /** -mirror: run on a MIRRORED actin lattice (helical twist handedness reversed). The chirality control:
@@ -305,6 +307,11 @@ public class SiteNormalLongGlideHarness {
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "-gates" -> gates = true;
+                // 2026-12-04 roll-spring control: free filament, NO motors stepped, a known axial torque
+                case "-roll-ctl" -> ROLL_CTL_PNNM = Double.parseDouble(args[++i]);        // total torque, pN.nm
+                case "-roll-ctl-stride" -> ROLL_CTL_STRIDE = Integer.parseInt(args[++i]);  // torque on segments s % stride == 0
+                case "-roll-ctl-steps" -> ROLL_CTL_STEPS = Integer.parseInt(args[++i]);
+                case "-roll-ctl-relax" -> ROLL_CTL_RELAX = Integer.parseInt(args[++i]);
                 case "-stroke-fixture" -> STROKE_FIX = true;   // 2026-10-24: Brownian-off pre-attached stroke on THIS scene (CPU)
                 case "-fix-relax" -> FIX_RELAX = Integer.parseInt(args[++i]);
                 case "-fix-azim" -> FIX_AZIM = Integer.parseInt(args[++i]);
@@ -479,6 +486,8 @@ public class SiteNormalLongGlideHarness {
                 case "-convdiag" -> CONV_DIAG_CLI = true;
                 case "-kbind-bound-only" -> KBIND_BOUND_ONLY_CLI = true;
                 case "-rollspring" -> ROLL_SPRING_CLI = true;
+                case "-rollspring-energy" -> ROLL_ENERGY_CLI = true;   // 2026-12-04 energy-based joint (canon v6 default via the preset)
+                case "-rollspring-legacy" -> ROLL_ENERGY_CLI = false;  // pre-v6 projection joint (declare -deviate roll_spring)
                 case "-rollstiff" -> ROLL_STIFF_CLI = Double.parseDouble(args[++i]);
                 case "-rollrest" -> ROLL_REST_CLI = Double.parseDouble(args[++i]);
                 case "-f8tan" -> F8_TAN_CLI = Double.parseDouble(args[++i]);
@@ -529,6 +538,7 @@ public class SiteNormalLongGlideHarness {
         banner();
         Files.createDirectories(Path.of(OUT));
         if (DUMP_MOTORS != null) { dumpMotors(); return; }
+        if (!Double.isNaN(ROLL_CTL_PNNM)) { rollSpringControl(); return; }
         if (STROKE_FIX) {   // deterministic: every Brownian channel OFF (filament channels here, motor via packExMat(G, 0))
             FIL_BROWN_ALL = false; ROLL_BROWN = false;
             SiteFrameStrokeAudit.FIX_DT = DT;
@@ -915,6 +925,87 @@ public class SiteNormalLongGlideHarness {
     }
 
     // ============================================================================ the scene, built ONE way
+    /**
+     * ROLL-SPRING CONTROL (2026-12-04, -roll-ctl T): a free filament with NO motor stepped. Only the filament systems of
+     * stepGlidingCPU run, in its order (zero, chain, roll spring, z-slab, Brownian, integrate, orthogonalize, derive),
+     * plus a KNOWN axial torque T (pN.nm, total) split over the segments with s % stride == 0, each along its own u.
+     * Rigid-body expectation: mean roll rate = T / sum(gamma_roll). Reports, in turns (+ = right-hand about barbed), the
+     * mean transported segment roll split by source (external / chain / roll spring / walls / Brownian, each as
+     * mean(torque.u / gamma_x) * dt) so a roll-spring leak shows directly. First ROLL_CTL_RELAX steps: torque off, not scored.
+     */
+    static void rollSpringControl() {
+        var G = scene(SEED, DENS, MX, MY);
+        var e = ExplicitCompleteMatHarness.packExMat(G, 1);
+        FilamentStore f = G.fil; int n = G.nSeg; double dt = G.dt;
+        int seed = ExplicitCompleteMatHarness.rngSeed(SEED);
+        double Ttot = ROLL_CTL_PNNM * 1e-21;
+        int nT = 0; if (ROLL_CTL_STRIDE > 0) for (int s = 0; s < n; s++) if (s % ROLL_CTL_STRIDE == 0) nT++;
+        double gSum = 0; for (int s = 0; s < n; s++) gSum += f.bRotGam.get(s);
+        double gMin = 1e9, gMax = 0; for (int s = 0; s < n; s++) { gMin = Math.min(gMin, f.bRotGam.get(s)); gMax = Math.max(gMax, f.bRotGam.get(s)); }
+        System.out.printf(Locale.US, "=== ROLL-SPRING CONTROL (CPU, no motors): T=%.3f pN.nm on %d of %d segments, roll spring %s, rigid=%b, dt=%.3g s ===%n",
+                ROLL_CTL_PNNM, nT, n, ExplicitCompleteMatHarness.rollSpringOn() ? "ON" : "OFF", G.rigid, dt);
+        System.out.printf(Locale.US, "  gamma_roll per segment %.4e..%.4e, sum %.4e N.m.s  -> rigid-body rate %.3f rad/s%n", gMin, gMax, gSum, Ttot / gSum);
+        double[][] prevY = new double[n][3];
+        double[] src = new double[6];   // ext chain spring walls brown | measured
+        double sumBend = 0; long nBend = 0; double[] segRoll = new double[n];
+        double[] traj = new double[ROLL_CTL_STEPS / 1000 + 2]; int nt = 0;
+        for (int t = 0; t < ROLL_CTL_RELAX + ROLL_CTL_STEPS; t++) {
+            boolean score = t >= ROLL_CTL_RELAX;
+            if (t == ROLL_CTL_RELAX) for (int s = 0; s < n; s++) ChiralSiteHarness.seedPrevY(f, s, prevY[s]);
+            f.counts.set(1, t); f.counts.set(2, seed);
+            ChainBendingForceSystem.zeroAccumulators(f.forceSum, f.torqueSum, f.counts);
+            double a0 = 0;
+            if (score && ROLL_CTL_STRIDE < 0) {   // DIPOLE: +T on segment 0, -T on segment |stride| (zero net torque)
+                for (int k = 0; k < 3; k++) {
+                    f.torqueSum.set(k * n, (float) (f.torqueSum.get(k * n) + Ttot * f.uVec.get(k * n)));
+                    int s2 = -ROLL_CTL_STRIDE; f.torqueSum.set(k * n + s2, (float) (f.torqueSum.get(k * n + s2) - Ttot * f.uVec.get(k * n + s2))); }
+            } else if (score) for (int s = 0; s < n; s += ROLL_CTL_STRIDE) {
+                double Ts = Ttot / nT;
+                for (int k = 0; k < 3; k++) f.torqueSum.set(k * n + s, (float) (f.torqueSum.get(k * n + s) + Ts * f.uVec.get(k * n + s)));
+            }
+            double a1 = axialMean(f); 
+            if (!G.rigid) ChainBendingForceSystem.chainForces(f.coord, f.uVec, f.segLength, f.end2NbrSlot, f.end2NbrSide, f.end1NbrSlot, f.end1NbrSide, f.bTransGam, f.bRotGam, f.forceSum, f.torqueSum, f.chainParams, f.counts);
+            double a2 = axialMean(f);
+            if (!G.rigid && ExplicitCompleteMatHarness.rollSpringOn()) RollSpringSystem.rollForces(f.uVec, f.yVec, f.end2NbrSlot, f.end1NbrSlot, f.bRotGam, f.torqueSum, ExplicitCompleteMatHarness.rollP, f.counts);
+            double a3 = axialMean(f);
+            if (ExplicitCompleteMatHarness.zSlabOn()) { if (ExplicitCompleteMatHarness.Z_SLAB_ENDS) MatSoaSlice.matZSlabEnds(f.coord, f.uVec, f.segLength, f.bTransGam, f.bRotGam, f.forceSum, f.torqueSum, e.zsP, e.exCounts);
+                         else MatSoaSlice.matZSlab(f.coord, f.uVec, f.segLength, f.bTransGam, f.forceSum, e.zsP, e.exCounts); }
+            else MatSoaSlice.matZConfine(f.coord, f.forceSum, e.zP, e.exCounts);
+            double a4 = axialMean(f);
+            BrownianForceSystem.brownianForce(f.randForce, f.randTorque, f.bTransGam, f.bRotGam, f.brownTransScale, f.brownRotScale, f.params, f.counts);
+            double br = 0; for (int s = 0; s < n; s++) br += f.randTorque.get(s) / f.bRotGam.get(s); br /= n;
+            RigidRodLangevinIntegrationSystem.integrate(f.coord, f.uVec, f.yVec, f.forceSum, f.torqueSum, f.randForce, f.randTorque, f.bTransGam, f.bRotGam, f.params, f.counts);
+            DerivedGeometrySystem.orthogonalizeY(f.uVec, f.yVec, f.counts);
+            DerivedGeometrySystem.derive(f.coord, f.uVec, f.yVec, f.zVec, f.end1, f.end2, f.segLength, f.counts);
+            if (!score) continue;
+            src[0] += (a1 - a0) * dt; src[1] += (a2 - a1) * dt; src[2] += (a3 - a2) * dt; src[3] += (a4 - a3) * dt; src[4] += br * dt;
+            double m = 0; for (int s = 0; s < n; s++) { double r = ChiralSiteHarness.rollIncrementTransported(f, s, prevY[s]); segRoll[s] += r; m += r; } src[5] += m / n;
+            for (int s = 0; s + 1 < n; s++) {   // neighbour bend angle, slot order (diagnostic)
+                double c = 0; for (int k = 0; k < 3; k++) c += f.uVec.get(k * n + s) * f.uVec.get(k * n + s + 1);
+                sumBend += Math.acos(Math.max(-1, Math.min(1, c))); nBend++; }
+            int ts = t - ROLL_CTL_RELAX; if (ts % 1000 == 0 && nt < traj.length) traj[nt++] = src[5];
+        }
+        double tw = 2 * Math.PI, sum = src[0] + src[1] + src[2] + src[3] + src[4];
+        double expect = Ttot / gSum * ROLL_CTL_STEPS * dt;
+        System.out.printf(Locale.US, "  ROLL-CTL (%d steps = %.4f s; turns, + = right-hand about barbed):%n", ROLL_CTL_STEPS, ROLL_CTL_STEPS * dt);
+        System.out.printf(Locale.US, "    external %+.4f  chain %+.4f  rollSpring %+.4f  walls %+.4f  Brownian %+.4f  | sum %+.4f  vs measured %+.4f%n",
+                src[0] / tw, src[1] / tw, src[2] / tw, src[3] / tw, src[4] / tw, sum / tw, src[5] / tw);
+        System.out.printf(Locale.US, "    rigid-body expectation %+.4f turns; measured/expected %.3f; (measured - Brownian)/expected %.3f; mean neighbour bend %.4f rad%n",
+                expect / tw, src[5] / expect, (src[5] - src[4]) / expect, nBend > 0 ? sumBend / nBend : 0.0);
+        double mr = 0; for (int s = 0; s < n; s++) mr += segRoll[s] / n; double sd = 0, span = 0;
+        for (int s = 0; s < n; s++) sd += (segRoll[s] - mr) * (segRoll[s] - mr) / n;
+        span = segRoll[n - 1] - segRoll[0];
+        System.out.printf(Locale.US, "    per-segment roll spread: sd %.4f turns, last - first segment %+.4f turns (coupling check)%n", Math.sqrt(sd) / tw, span / tw);
+        StringBuilder sb = new StringBuilder("    trajectory (turns every 1000 steps):");
+        for (int i = 0; i < nt; i += Math.max(1, nt / 20)) sb.append(String.format(Locale.US, " %.3f", traj[i] / tw));
+        System.out.println(sb);
+    }
+    static double axialMean(FilamentStore f) {
+        int n = f.n; double a = 0;
+        for (int s = 0; s < n; s++) a += (f.torqueSum.get(s) * f.uVec.get(s) + f.torqueSum.get(n + s) * f.uVec.get(n + s) + f.torqueSum.get(2 * n + s) * f.uVec.get(2 * n + s)) / f.bRotGam.get(s);
+        return a / n;
+    }
+
     static TwoBodyConverterMotor.Glide2D scene(int seed, double density, double mx, double my) {
         TwoBodyConverterMotor.G4_MX = mx; TwoBodyConverterMotor.G4_MY = my;
         ChiralSiteHarness.SITE_NORMAL = true;
@@ -952,6 +1043,7 @@ public class SiteNormalLongGlideHarness {
         ExplicitCompleteMatHarness.KBIND_BOUND_ONLY = KBIND_BOUND_ONLY_CLI;   // AFTER cfg(): resetChiral() clears it
         ExplicitCompleteMatHarness.ROLL_SPRING = ROLL_SPRING_CLI;
         ExplicitCompleteMatHarness.ROLL_STIFF  = ROLL_STIFF_CLI;
+        ExplicitCompleteMatHarness.ROLL_ENERGY = ROLL_ENERGY_CLI;
         ExplicitCompleteMatHarness.ROLL_REST_DEG = ROLL_REST_CLI;
         ExplicitCompleteMatHarness.F8_TAN_NM = F8_TAN_CLI;   // AFTER cfg()
         if (ExplicitCompleteMatHarness.SWING_TILT_DEG != 0.0 && !HeadChainSystem.ON)
@@ -1332,7 +1424,10 @@ public class SiteNormalLongGlideHarness {
         int hiResPending = 0; String hiResDir = null; int hiResIdx = 0; int hiResDone = 0;
 
         int t0 = 0;
-        if (RESUME) { t0 = readState(G, e); System.out.printf(Locale.US, "  RESUMED at step %d%n", t0); }
+        if (RESUME) { t0 = readState(G, e); System.out.printf(Locale.US, "  RESUMED at step %d%n", t0);
+            // 2026-12-03 fix: prevY was seeded above from the freshly BUILT pose, so the first resumed step counted the
+            // angle between the built and checkpoint frames as roll (a spurious jump of up to +-0.5 turn per resume).
+            for (int s2 = 0; s2 < nSeg; s2++) ChiralSiteHarness.seedPrevY(G.fil, s2, prevY[s2]); }
 
         String stop = "MAX_STEPS";
         int vizFrames = 0;
@@ -1771,6 +1866,17 @@ public class SiteNormalLongGlideHarness {
                 tqByNuc[2]*DT/tw, tqByNuc[3]*DT/tw, tqByNuc[0]*DT/tw, tq0*DT/tw, rollAcc/(2*Math.PI), gRoll);
             System.out.print("  " + rt.replace("\n  ", "\n    "));
             sum.append(rt);
+            if (ExplicitCompleteMatHarness.ROLL_AUDIT) {   // CPU runner only: roll split by torque source (see ExplicitCompleteMatHarness.RA)
+                double[] R = ExplicitCompleteMatHarness.RA; double k = DT / (2*Math.PI);
+                String ra = String.format(Locale.US,
+                    "ROLL AUDIT (CPU, %d steps; turns of mean-segment roll driven by each source, + = right-hand about barbed):%n"
+                  + "  bonds %+.4f  steric %+.4f  chain %+.4f  rollSpring %+.4f  walls %+.4f  Brownian %+.4f  |  sum %+.4f  vs measured %+.4f%n"
+                  + "  in-step transported roll %+.4f turns; second-order -theta_y*theta_z %+.4f turns; rms tilt per step %.4f rad%n",
+                    ExplicitCompleteMatHarness.raSteps, R[0]*k, R[1]*k, R[2]*k, R[3]*k, R[4]*k, R[5]*k, R[6]*k, rollAcc/(2*Math.PI),
+                    R[7]/(2*Math.PI), R[8]/(2*Math.PI), Math.sqrt(R[9]/Math.max(1, ExplicitCompleteMatHarness.raSteps)));
+                System.out.print("  " + ra.replace("\n  ", "\n    "));
+                sum.append(ra);
+            }
         }
         if (EPISODES > 0) episodesFlush(STEPS * DT);
         if (SWIVEL_CLI) {

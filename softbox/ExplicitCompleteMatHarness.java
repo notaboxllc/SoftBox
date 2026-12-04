@@ -325,6 +325,7 @@ public final class ExplicitCompleteMatHarness {
     // (docs/ROLL_SPRING_PROTOTYPE.md, Outcome A: coherent twist +/-2.5 deg/joint, stable, CPU=GPU).
     static boolean ROLL_SPRING = false;
     static double  ROLL_STIFF  = 0.5;    // f, fraction-per-step stiffness
+    static boolean ROLL_ENERGY = false;   // 2026-12-04: energy-based (parallel-transport) joint, rollParams[3] += 10
     static int     ROLL_MODE   = 2;      // 2 = springs-continuum (canonical, dt-convergent)
     static double  ROLL_REFDT  = 1e-5;
     // -rollrest <deg>: OVERRIDE the per-joint rest twist. NaN = derive from the scene segment length (the
@@ -1146,11 +1147,12 @@ public final class ExplicitCompleteMatHarness {
             double segLen = G.fil.segLength.get(0);
             rollP = new FloatArray(7);
             rollP.set(0, (float) G.dt); rollP.set(1, (float) ROLL_STIFF);
-            rollP.set(2, (float) rollRestRad(segLen)); rollP.set(3, (float) ROLL_MODE);
+            rollP.set(2, (float) rollRestRad(segLen)); rollP.set(3, (float) (ROLL_MODE + (ROLL_ENERGY ? 10 : 0)));
             rollP.set(4, 0f); rollP.set(5, 0f); rollP.set(6, (float) ROLL_REFDT);
             System.out.printf(java.util.Locale.US,
-                "  ROLL SPRING     = ON  (f=%.2f mode=%d segLen=%.5f um -> rest %.2f deg/joint)%n",
-                ROLL_STIFF, ROLL_MODE, segLen, Math.toDegrees(rollRestRad(segLen)));
+                "  ROLL SPRING     = ON  (f=%.2f mode=%d%s segLen=%.5f um -> rest %.2f deg/joint)%n",
+                ROLL_STIFF, ROLL_MODE, ROLL_ENERGY ? " ENERGY-BASED joint" : "", segLen, Math.toDegrees(rollRestRad(segLen)));
+            ModelCanon.verifyRollKernel((int) rollP.get(3));
         }
 
         // S2 catch gate. Uses motor 0's g4kb as the uniform base; a per-motor S2 lawn would be flattened by
@@ -1644,6 +1646,58 @@ public final class ExplicitCompleteMatHarness {
         if (WeakBindSystem.ON) System.out.println("  WEAK BINDING    = ON (two-stage loop-2 weak complex -> stereospecific strong bond): " + WeakBindSystem.describe());
     }
 
+    // ROLL AUDIT (2026-12-03, read-only diagnostic, CPU runner only; -Dsoftbox.rollAudit=true). Splits each step's
+    // per-segment roll increment (body-x angular velocity * dt, exactly as the integrator computes it) by torque source:
+    // [0] bond gather, [1] motor steric, [2] chain PAIRS, [3] roll spring, [4] z-slab walls, [5] Brownian, [6] all.
+    // Each entry accumulates sum_s (delta torque_s . u_s) / gammaRoll_s / nSeg, i.e. the mean-segment roll rate (rad/s);
+    // multiply by dt for radians. No state is written.
+    static final boolean ROLL_AUDIT = Boolean.getBoolean("softbox.rollAudit");
+    // [7] measured transported roll inside the step (rad, summed), [8] second-order term -theta_y*theta_z (rad),
+    // [9] mean per-step theta_y^2+theta_z^2 (rad^2, summed). theta = body angular velocity * dt, as the integrator uses.
+    static final double[] RA = new double[10]; static double raPrev; static long raSteps;
+    static double[] raY0, raU0;
+    static double raAxial(FilamentStore f) {
+        int n = f.uVec.getSize() / 3; double a = 0;
+        for (int s = 0; s < n; s++)
+            a += (f.torqueSum.get(s)*f.uVec.get(s) + f.torqueSum.get(n+s)*f.uVec.get(n+s) + f.torqueSum.get(2*n+s)*f.uVec.get(2*n+s)) / f.bRotGam.get(s);
+        return a / n;
+    }
+    static void raMark(FilamentStore f, int k) { if (!ROLL_AUDIT) return; double c = raAxial(f); RA[k] += c - raPrev; raPrev = c; }
+    static void raFinish(FilamentStore f) {
+        if (!ROLL_AUDIT) return;
+        int n = f.uVec.getSize() / 3; double b = 0;
+        for (int s = 0; s < n; s++) b += f.randTorque.get(s) / f.bRotGam.get(s);
+        RA[5] += b / n; RA[6] += raPrev + b / n; raSteps++;
+        if (raY0 == null || raY0.length != 3*n) { raY0 = new double[3*n]; raU0 = new double[3*n]; }
+        double dt = f.params.get(0), g8 = 0, g9 = 0;
+        for (int s = 0; s < n; s++) {
+            double ux = f.uVec.get(s), uy = f.uVec.get(n+s), uz = f.uVec.get(2*n+s);
+            double yx = f.yVec.get(s), yy = f.yVec.get(n+s), yz = f.yVec.get(2*n+s);
+            double zx = uy*yz - uz*yy, zy = uz*yx - ux*yz, zz = ux*yy - uy*yx;
+            double zl = Math.sqrt(zx*zx + zy*zy + zz*zz); zx /= zl; zy /= zl; zz /= zl;
+            double tx = f.torqueSum.get(s), ty = f.torqueSum.get(n+s), tz = f.torqueSum.get(2*n+s);
+            double wy = (yx*tx + yy*ty + yz*tz + f.randTorque.get(n+s)) / f.bRotGam.get(n+s) * dt;
+            double wz = (zx*tx + zy*ty + zz*tz + f.randTorque.get(2*n+s)) / f.bRotGam.get(2*n+s) * dt;
+            g8 += -wy * wz; g9 += wy*wy + wz*wz;
+            raY0[3*s] = yx; raY0[3*s+1] = yy; raY0[3*s+2] = yz;
+        }
+        RA[8] += g8 / n; RA[9] += g9 / n;
+    }
+    static void raAfter(FilamentStore f) {   // transported roll of each segment over this step (same formula as the harness)
+        if (!ROLL_AUDIT) return;
+        int n = f.uVec.getSize() / 3; double a = 0;
+        for (int s = 0; s < n; s++) {
+            double ux = f.uVec.get(s), uy = f.uVec.get(n+s), uz = f.uVec.get(2*n+s);
+            double yx = f.yVec.get(s), yy = f.yVec.get(n+s), yz = f.yVec.get(2*n+s);
+            double px = raY0[3*s], py = raY0[3*s+1], pz = raY0[3*s+2];
+            double d = px*ux + py*uy + pz*uz; double tx = px - d*ux, ty = py - d*uy, tz = pz - d*uz;
+            double tl = Math.sqrt(tx*tx + ty*ty + tz*tz); tx /= tl; ty /= tl; tz /= tl;
+            double cx = ty*yz - tz*yy, cy = tz*yx - tx*yz, cz = tx*yy - ty*yx;
+            a += Math.atan2(cx*ux + cy*uy + cz*uz, tx*yx + ty*yy + tz*yz);
+        }
+        RA[7] += a / n;
+    }
+
     static void stepGlidingCPU(ExMat e, int t, int seed, MatCullPlan cp) {
         Glide2D G = e.G; FilamentStore f = G.fil; MotorStore mot = G.mot; RigidRodBody b = mot.body; int N = e.N;
         e.matc.set(0, t); e.matc.set(1, rngSeed(seed)); mot.setCounts(t, rngSeed(seed), e.nSeg); f.counts.set(1, t); f.counts.set(2, rngSeed(seed));
@@ -1752,6 +1806,7 @@ public final class ExplicitCompleteMatHarness {
         if (SWIVEL_DOCK && !HeadChainSystem.ON)   // head azimuth: free junction unbound, stereospecific dock bound; reaction -> bondData
             TwoBodyBeamAnalyticGpu.matHeadDock(e.frame, e.params, mot.boundSeg, G.bondData, e.outGeom, e.nodes, f.uVec, e.dockP, e.exCounts, e.matc, e.restC);
         ChainBendingForceSystem.zeroAccumulators(f.forceSum, f.torqueSum, f.counts);
+        raPrev = 0;
         if (WeakBindSystem.ON) WeakBindSystem.weakKey(mot.boundSeg, e.wkI, e.gKey, e.exCounts);   // weak heads join the segment gather
         IntArray gk = WeakBindSystem.ON ? e.gKey : mot.boundSeg;
         if (BindLedger.ON) BindLedger.ledger(gk, mot.boundSeg, mot.nucleotideState, e.justBound, G.bondData, f.uVec, e.lg, e.lgP, e.matc, e.exCounts);
@@ -1761,17 +1816,23 @@ public final class ExplicitCompleteMatHarness {
         CrossBridgeSystem.csrScan(mot.counts, G.segCount, G.segOff);
         CrossBridgeSystem.csrChunkScatter(gk, mot.counts, e.csrChunkParams, G.segOff, G.segMyo, e.csrMatrix);
         CrossBridgeSystem.segGather(G.segOff, G.segMyo, G.bondData, f.forceSum, f.torqueSum, mot.counts);
+        raMark(f, 0);
         if (stericRowsOn()) MotorStericSystem.stericGather(e.motStericKey, e.restC, f.forceSum, f.torqueSum, e.exCounts);   // last solve's reactions
+        raMark(f, 1);
         if (!G.rigid) ChainBendingForceSystem.chainForces(f.coord, f.uVec, f.segLength, f.end2NbrSlot, f.end2NbrSide, f.end1NbrSlot, f.end1NbrSide, f.bTransGam, f.bRotGam, f.forceSum, f.torqueSum, f.chainParams, f.counts);
+        raMark(f, 2);
         if (!G.rigid && rollSpringOn()) RollSpringSystem.rollForces(f.uVec, f.yVec, f.end2NbrSlot, f.end1NbrSlot, f.bRotGam, f.torqueSum, rollP, f.counts);
+        raMark(f, 3);
         if (zSlabOn()) { if (Z_SLAB_ENDS) MatSoaSlice.matZSlabEnds(f.coord, f.uVec, f.segLength, f.bTransGam, f.bRotGam, f.forceSum, f.torqueSum, e.zsP, e.exCounts);
                          else MatSoaSlice.matZSlab(f.coord, f.uVec, f.segLength, f.bTransGam, f.forceSum, e.zsP, e.exCounts); }
         else           MatSoaSlice.matZConfine(f.coord, f.forceSum, e.zP, e.exCounts);
         BrownianForceSystem.brownianForce(f.randForce, f.randTorque, f.bTransGam, f.bRotGam, f.brownTransScale, f.brownRotScale, f.params, f.counts);
         if (brownChanOn())   // per-channel filament Brownian ablation mask (noncanonical; not wired when all channels ON)
             BrownianForceSystem.brownChannelMask(f.randForce, f.randTorque, e.brChan, f.counts);
+        raMark(f, 4); raFinish(f);
         RigidRodLangevinIntegrationSystem.integrate(f.coord, f.uVec, f.yVec, f.forceSum, f.torqueSum, f.randForce, f.randTorque, f.bTransGam, f.bRotGam, f.params, f.counts);
         DerivedGeometrySystem.orthogonalizeY(f.uVec, f.yVec, f.counts);
+        raAfter(f);
         DerivedGeometrySystem.derive(f.coord, f.uVec, f.yVec, f.zVec, f.end1, f.end2, f.segLength, f.counts);
         if (kbindGateOn() || headTiltOn())   // binding-state gate on the head-orientation stiffness (weak when detached)
             MatSoaSlice.matKbindGate(mot.boundSeg, e.params, e.gateP, e.exCounts);
