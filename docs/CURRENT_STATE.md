@@ -685,6 +685,8 @@ torque, material for occupancy.**
   τ_odd is if anything a mild over-estimate. Twirling sign/mechanism/mirror results are unaffected;
   **occupancy claims (incl. the Vilfan bracket comparison) must state the ~32 % far-side population** — note
   removing it moves N_b further BELOW the bracket, strengthening D1.
+  **[2026-12-08: D1 withdrawn — the bracket was on a 5.5 µm filament, our N_b on 2.11 µm; per µm the
+  low-ATP d400 point is at Vilfan's full-strength regime. See `docs/twirl/VILFAN_REVISIT_2026-12-08.md`.]**
 - Not a blocker for further twirling mechanism work; fix before any quantitative occupancy claim.
 
 **Filament z BOUNDARY — hard slab implemented, validated, DEFAULT-OFF (2026-08-12).** Report:

@@ -1,5 +1,13 @@
 # Low-[ATP] Gliding Occupancy versus Motor Density
 
+> **CORRECTION (2026-12-08) — decision D1 is WITHDRAWN as stated.** The Vilfan brackets (13.8 / 29) were
+> measured on a **5.5 µm** filament with 20 motors/µm; this screen compared them with raw N_b on a **2.11 µm**
+> rod. Per µm the brackets are 2.5 / 5.3 (full regime 14.3), and this screen's 400 / 100 / 50 heads/µm² points
+> are 14.4 / 4.7 / 2.5 bound per µm: at Vilfan's full-strength regime, in the crossover, and at the lower edge.
+> Only d50 is (marginally) below. §8's "our mechanism is per-head" holds for the **eps-skew** converter only,
+> which canon dropped at v3. The occupancy and density-scaling measurements themselves stand. See
+> `docs/twirl/VILFAN_REVISIT_2026-12-08.md`.
+
 **Bounded exploratory screen.** Places the low-[ATP] SoftBox gliding assay on the occupancy axis established
 by the completed Vilfan target-zone ladder. It is *not* a second publication-grade density campaign.
 

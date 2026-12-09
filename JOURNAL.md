@@ -1,5 +1,23 @@
 # Soft Box Project Journal
 
+### 2026-12-08 — VILFAN REVISIT: the July "below Vilfan's threshold" occupancy conclusions are withdrawn
+
+Analysis only, no run. Report `docs/twirl/VILFAN_REVISIT_2026-12-08.md`; data `RUN_LOGS/vilfan_revisit_2026-12-08/`
+(`scripts/vilfan_axes_from_episodes.py`).
+- **Two comparison errors.** D1 (`LOW_ATP_DENSITY_OCCUPANCY.md`) set raw N_b on a 2.11 um rod against thresholds from
+  Vilfan's 5.5 um filament; per um the July d400 low-ATP point (14.4/um) is at his full-strength regime (14.3/um).
+  T3 (branch `feature/vilfan-low-occupancy-brownian`, 04ecfe2) estimated "biological" occupancy from saturating-ATP
+  duty, but twirling is a low-ATP assay. The thresholds of Vilfan's own model, the 96 % native-lattice target zones
+  and the roll-noise survival all stand.
+- **Canon v6 (psi4, 10 uM, d400, 3 lawns) on Vilfan's axes:** 12.6-13.6 bound/um (his full regime); duty 0.14-0.24
+  (his operational 0.26); k_D 45-46 /s (his 50 /s at 10 uM); per-motor k_A 14.4-15.0 /s; k_D/k_A 3.1 (his ~1.9 at
+  10 uM; July was ~18); bound time 86 % rigor. The one big difference is angular selectivity: alpha_eff ~0.4-0.5
+  from bound azimuth 48-51/36/14-15 % lower/side/upper vs his alpha >= 3.7 (our dock is 5.4 kT/rad^2 but in series
+  with hinge + swivel).
+- **Tests for any current-model vs Vilfan comparison (report sec. 4):** attachment telemetry in v7 episodes.tsv before
+  CANON_V7 starts; repeat the axes on the v7 baseline; run Vilfan's reduced model with our measured parameters (CPU);
+  psi0 v7 arm (queued); lattice-mirror arm only if psi0 resolves a twirl.
+
 ### 2026-12-04 — CANON V6: energy-based roll-spring joint (the v5 joint turned torque dipoles into net roll)
 
 **Finding.** The 10 uM ROLL AUDIT (CPU, 30k steps from the psi0 lawn02 checkpoint) closes only once the roll spring is
