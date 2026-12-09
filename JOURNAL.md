@@ -1,5 +1,50 @@
 # Soft Box Project Journal
 
+### 2026-12-08 — ATTACHMENT TELEMETRY in episodes.tsv (output only; for the Vilfan comparison)
+
+Six columns appended to `episodes.tsv` (`SiteNormalLongGlideHarness.attachTelemetry`), taken at the first episode
+sample after binding: `site_id`, `site_az_deg` (site normal about the filament axis, 0 = facing the lawn, + = right-hand
+about barbed u), `base_az_deg` (direction axis -> motor base E, same convention), `mismatch_deg` (wrapped site - base:
+Vilfan's theta seen from the motor), `xi_nm` (site minus base along barbed u), `roll_rad` (whole-filament accumulated
+roll). Why: lets CANON_V7 measure attachment-weighted angular selectivity and Vilfan's before/after zone bias from
+the production runs (`docs/twirl/VILFAN_REVISIT_2026-12-08.md` in the main tree, sec. 4 item 1).
+- **Gate:** `canon_gate.sh` (v7) PASS, trace identical to `fixtures/canon/v7_lawn02_10k.golden`. The 10k gate writes no
+  episode rows, so a functional check ran: `RUN_LOGS/telemetry_check_20261208` (lawn 02, 60k steps, `-episodes 2000`):
+  202 rows, 0 invalid; site azimuth by attachment 51/37/12 % lower/side/upper matches the time-weighted azClass
+  occupancy 51/38/11 %; base_az agrees with the existing base_perp columns to 0.024 in cosine (filament tilt);
+  mismatch |<60|/60-120/>120 = 65/28/7 % (alpha_eff ~0.7 seen from the motor; early transient, one lawn).
+- **Caveat:** values are at the first sample after binding, so with canon_glide's `-episodes 10000` (1.25 ms) episodes
+  shorter than one stride are not recorded at all (already true of every episodes.tsv column).
+
+### 2026-12-07 — CANON V7: binding site on every actin subunit (native lattice); v6 psi0 + ATP series held for it
+
+**Decision (jba).** The twirl campaign now tests Beausang 2008's proposed mechanisms, so the lattice should be the one
+their reasoning assumes. Stride-vs-helix and target-zone (Vilfan 2009) selection both need the head to choose among the
+real subunits; every4 two-strand offers half of them with an artificial 10.8 nm / +54 deg period (and weakens the
+target-zone bias 2-4x, LATTICE_AUDIT_2026-11-05). Rigor drag is lattice-independent. Structure agrees: decorated actin
+is 1:1, and the steric reason for dropping the same-strand infill was never valid in this model.
+
+**Change.** SiteNormal `-site-lattice every4|native` (the native mode already existed; the harness could not select it).
+Native turns off the +1-subunit two-strand partner (would duplicate the next site) and widens the bounded site search
++/-3 -> +/-5 sites (capture window at 2.75 nm rise). No kernel edit. Canon v7: preset `-site-lattice native`, row
+`site_lattice` = `native every-subunit`. Checks (worktree build): `-site-lattice every4 -deviate site_lattice`
+reproduces the v6 golden bit-for-bit (12 trace lines); v7 golden recorded and re-run PASS.
+
+**First look (lawn 02, 10 uM, d400, 5 ms, same load):** native captures 28 / avgBound 14.4 vs every4 17 / 6.3; 0 invalid;
+peak axial 9.6 pN. Cost per step identical (16-17 ms/step both, with 3 JVMs on the GPU): the "2.7x" seen first was
+contention, not the lattice. Steady-state cost with more heads bound still to be read from the v7 baseline.
+**Note:** a third GPU JVM slows the others ~2x (6-8 -> 16-17 ms/step); keep tests short while campaigns run.
+
+**Torque bookkeeping (clarified).** v6 shrank the by-state torque vs measured-roll gap from 10x (v5 psi4) / 215x (v5 psi0)
+to 3.5-4x (v6 psi4 lawns 02/03). Not closed: the net is ~2 % of two opposing ~120-turn terms (ADP right, rigor left),
+so a missing channel of a few % (dock couple? wall torques, excluded by design) explains it. Measured roll is unaffected.
+
+**Queue.** CANON_V6_PAIR psi0 x3 and ATP 5/20 uM x6 commented out (`#HOLD-v7`, backup `jobs.txt.bak_20261207`);
+psi4_lawn04 + rigid_psi4_lawn02 keep running (v6 psi4 set + flexibility test, ~Dec 9). CANON_V7/jobs.txt prepared, not
+started: v7 psi4 10 uM baseline -> 5 uM (6 s) -> psi0 -> 20 uM, lawns 02-04. Launch after the v6 jobs finish and the
+main tree is rebuilt at v7. Pre-registered resolution ~+/-0.7 turns/um per lawn; paired ATP effect detectable ~1.5.
+v5 partial 5 uM (1.7 s) gave -1.83/-2.21 vs 10 uM -1.76/-1.38 on lawns 02/03: no leftward shift so far.
+
 ### 2026-12-04 — CANON V6: energy-based roll-spring joint (the v5 joint turned torque dipoles into net roll)
 
 **Finding.** The 10 uM ROLL AUDIT (CPU, 30k steps from the psi0 lawn02 checkpoint) closes only once the roll spring is

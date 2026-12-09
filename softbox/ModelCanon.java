@@ -33,8 +33,8 @@ import java.util.function.Supplier;
  * the RUNNER (GPU flags) are recorded but not checked: they are what a campaign varies.
  */
 final class ModelCanon {
-    static final String VERSION = "v6";
-    static final String DATE = "2026-12-04";
+    static final String VERSION = "v7";
+    static final String DATE = "2026-12-07";
 
     /** CANON V4 swing-plane tilt (deg). Sign from structure: right-handed swing (Klebl 2025; 8R9V->8RBF measured +4.5..6.4,
      *  jba 2026-11-03). The twirl handedness is now an OUTPUT; Beausang 2008 measures left-handed for myosin II and V. */
@@ -53,7 +53,8 @@ final class ModelCanon {
             "-stroke-window", "-115,-45", "-convaz-nocomp",
             "-no-rupture",
             "-z-slab-hi-nm", "200",
-            "-rollspring", "-rollspring-energy", "-rollstiff", "40", "-pairs", "0.1", "1.0", "0.003" };
+            "-rollspring", "-rollspring-energy", "-rollstiff", "40", "-pairs", "0.1", "1.0", "0.003",
+            "-site-lattice", "native" };   // v7 (jba 2026-12-07): a binding site on every actin subunit
 
     enum Kind { MODEL, FIXTURE, NUMERICS }
     record Row(String id, Kind kind, String canon, Supplier<String> now, String basis) {}
@@ -123,8 +124,10 @@ final class ModelCanon {
         new Row("cull_queryr_nm", Kind.NUMERICS, "110 110", () -> g(SiteNormalLongGlideHarness.CULL_QUERYR_CLI) + " " + g(SiteNormalLongGlideHarness.SWIVEL_QUERYR_CLI), "-"),
         new Row("s2dir_gate", Kind.MODEL, "off", () -> SiteNormalLongGlideHarness.S2DIR_GATE_CLI >= 0 ? g(SiteNormalLongGlideHarness.S2DIR_GATE_CLI) : "off", "diagnostic only"),
         // ---- actin
-        new Row("site_lattice", Kind.MODEL, "every4 two-strand", () -> (ChiralSiteHarness.PATH_B_SITE_MODE == 3 ? "every4" : "mode" + ChiralSiteHarness.PATH_B_SITE_MODE)
-                + (ExplicitCompleteMatHarness.TWO_STRAND_SITES ? " two-strand" : " one-strand"), "sparse helical sites"),
+        new Row("site_lattice", Kind.MODEL, "native every-subunit", () -> ChiralSiteHarness.PATH_B_SITE_MODE == 1 ? "native every-subunit"
+                : (ChiralSiteHarness.PATH_B_SITE_MODE == 3 ? "every4" : "mode" + ChiralSiteHarness.PATH_B_SITE_MODE)
+                + (ExplicitCompleteMatHarness.TWO_STRAND_SITES ? " two-strand" : " one-strand"),
+                "v7: every subunit, both strands (decorated actin 1:1; Steffen 2001 doublet); v3-v6 used sparse every4 two-strand"),
         new Row("helix_flip", Kind.MODEL, "off", () -> on(SiteNormalLongGlideHarness.FLIP_HELIX_CLI), "native actin handedness"),
         new Row("pairs_chain", Kind.MODEL, "0.1 1 0.003", () -> SiteNormalLongGlideHarness.PAIRS_CLI == null ? (SiteNormalLongGlideHarness.PAIRS_TABLE != null ? "table" : "default")
                 : g(SiteNormalLongGlideHarness.PAIRS_CLI[0]) + " " + g(SiteNormalLongGlideHarness.PAIRS_CLI[1]) + " " + g(SiteNormalLongGlideHarness.PAIRS_CLI[2]),
