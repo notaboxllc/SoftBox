@@ -1,5 +1,17 @@
 # Soft Box Project Journal
 
+### 2026-12-09 — CANON_V6_PAIR finished; v7 merged; CANON_V7 started
+
+**v6 psi+4, 10 uM, d400, 3 s, lawns 02-04 (turns/um, SE from 0.25 s blocks after a 5 ms burn):** -1.20 +- 0.73 /
+-1.70 +- 0.60 / -2.16 +- 0.78; pooled -1.69 +- 0.41 (lawn spread 0.28). **Right-handed, opposite to Beausang
+(+2.1 in our convention)**, and unchanged from v5 (-1.82 +- 0.39): the v6 energy roll joint did not move the twirl.
+v 0.18-0.24 um/s, avgBound 55-57, 0 invalid on all lawns.
+**Rigid rod (lawn 02, `-filsegs 1 -rigid-len-segs 24`):** -2.13 +- 0.36 turns/um, v 0.20, avgBound 53.4; minus flexible
+lawn 02 = -0.94 +- 0.81 (1.2 sigma, one pair). Not dramatically different; jba is not pursuing rigid vs flexible.
+**Then:** merged `dimer-canon` (v7 + attachment telemetry) into this tree, rebuilt, canon gate PASS (v7 bit-identical);
+started `CANON_V7` park_queue (MAXJ 2) 2026-12-09 20:21: psi4 10 uM lawns 02/03 first. Runs confirmed canon v7, native
+lattice, no deviations, telemetry columns present.
+
 ### 2026-12-08 — VILFAN REVISIT: the July "below Vilfan's threshold" occupancy conclusions are withdrawn
 
 Analysis only, no run. Report `docs/twirl/VILFAN_REVISIT_2026-12-08.md`; data `RUN_LOGS/vilfan_revisit_2026-12-08/`
