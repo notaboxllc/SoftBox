@@ -236,7 +236,7 @@ inferred from our own model?); if it improves a number, WHY, and is that why som
 does it cost in steps/s, dt and memory; and is this a structural CHOICE to be justified, or a parameter being
 FITTED to an assay? Prefer choice.
 
-## MODEL CANON — the site-normal gliding/twirl model is locked by a manifest (canon v6, 2026-12-04)
+## MODEL CANON — the site-normal gliding/twirl model is locked by a manifest (canon v7, 2026-12-07)
 **Source of truth: `softbox/ModelCanon.java`; rules: `docs/MODEL_CANON.md`.** Every `-run`/`-chain-equiv` of
 `SiteNormalLongGlideHarness` starts from the canonical preset, checks every manifest row against the values the run
 actually resolved (after `cfg()`), and **refuses to start on an undeclared deviation** (`-deviate <id>[,<id>]` to
@@ -250,7 +250,9 @@ tilt psi = -4 deg (Klebl 2025), eps = 0, capture scored against the psi-turned t
 from structure (right-handed swing in myosin-5a and myosin II), so twirl handedness is an OUTPUT; experiment
 (Beausang 2008) is left-handed for myosin II and V. v5 = k_ATP 5 /uM/s (Capitanio 2012 single-molecule raw
 data; was 2.4), inert at saturating ATP; low-ATP reference condition 20 uM. v6 = energy-based roll-spring joint
-(parallel-transport twist, exact gradient torques; the v5 joint turned zero-net torque dipoles into net roll).** The model was promoted from the
+(parallel-transport twist, exact gradient torques; the v5 joint turned zero-net torque dipoles into net roll). v7 = binding site on EVERY actin subunit (`-site-lattice
+native`; was sparse every4 two-strand), chosen from structure (decorated actin 1:1) and because Beausang's stride-vs-helix
+and target-zone mechanisms need the real lattice; `-site-lattice every4 -deviate site_lattice` = v6.** The model was promoted from the
 uncommitted `~/Code/SoftBox-pairs` copy to `main` on 2026-11-03; the sibling copies (SoftBox-dock/-weak/-weak-ep/-pairs)
 are read-only history.
 

@@ -1,6 +1,6 @@
 # Model canon — the site-normal gliding / twirling model
 
-**Current: canon v6 (2026-12-04).** Source of truth: `softbox/ModelCanon.java`. This document gives the rules and
+**Current: canon v7 (2026-12-07).** Source of truth: `softbox/ModelCanon.java`. This document gives the rules and
 the reasons behind them. The table in the code is authoritative; this file never restates its values except in the
 version history below.
 
@@ -66,6 +66,26 @@ Before launching any new arm, diff its flags against the parent arm. Any feature
 with jba (memory: never-silently-drop-features).
 
 ## Version history
+
+### v7 — 2026-12-07 (binding site on every actin subunit)
+
+- **Site lattice = native, every subunit** (`-site-lattice native`, now in the preset; row `site_lattice` reads
+  `native every-subunit`). Decision by jba. `-site-lattice every4 -deviate site_lattice` reproduces v6.
+  - **Why:** decorated actin binds one head per subunit (1:1), so every subunit is a site. every4 two-strand kept
+    subunits 4k and 4k+1 only, i.e. half the native sites and an artificial 10.8 nm / +54 deg site period. The reason
+    given for dropping the same-strand infill (a head "inside" its neighbour) was steric, and the model has no
+    head-head sterics; decorated actin shows it is not excluded (`docs/twirling/LATTICE_AUDIT_2026-11-05.md`,
+    `docs/twirl/ACTIN_SITE_LATTICE_LITERATURE_BASIS.md` §6.1, which recommended this in 2026-08).
+  - **Why now:** the twirl campaign tests Beausang 2008's proposed mechanisms. Stride-vs-helix and target-zone
+    (Vilfan 2009) selection both depend on the head choosing among the real subunits; every4 weakens the target-zone
+    bias 2-4x (toy model) and imposes a site period actin does not have. Rigor drag does not depend on the lattice.
+  - **Mechanics of the switch:** native already contains both long-pitch strands (consecutive subunits alternate), so the
+    +1-subunit two-strand partner is switched off (it would duplicate the next site under another id). The bounded site
+    search widens from +/-3 to +/-5 sites so it still spans the capture window at the 2.75 nm rise. Site exclusivity is
+    unchanged (one head per site id). No kernel changed: the native mode already existed (`latticeCode`), the
+    SiteNormal harness just could not select it.
+- **Re-baselines every v3-v6 site-normal number** (engagement, velocity, twirl). First 5 ms of lawn 02 at 10 uM d400:
+  captures 28 vs 17, avgBound 14.4 vs 6.3. CANON_V6_PAIR psi0 + ATP series were held (not run on v6) and move to v7.
 
 ### v6 — 2026-12-04 (energy-based roll-spring joint)
 

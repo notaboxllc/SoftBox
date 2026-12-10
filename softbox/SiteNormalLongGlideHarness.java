@@ -179,6 +179,11 @@ public class SiteNormalLongGlideHarness {
     static double[] epT0, epSumF, epSumF0, epSumF2, epSumF3, epSumF12, epCosStroke, epCosS2;
     static double[] epJ0, epJ2, epJ3, epJW;   // axial roll-torque sums by phase (N.m per sample), 2026-12-02
     static int[] epN, epN0, epN2, epN3; static boolean[] epOn;
+    // ATTACHMENT TELEMETRY (2026-12-08, output only): per episode, at the first episode sample after binding -- bound
+    // site id, site-normal azimuth and motor-base azimuth about the filament axis (deg, 0 = facing the lawn, + = right-hand
+    // about barbed u), their wrapped mismatch (Vilfan's theta, measured from the motor), the site's axial offset from the
+    // base along barbed u (nm, Vilfan's xi with harness sign), and the whole-filament accumulated roll (rad).
+    static int[] epSite; static double[] epTel; static double EP_ROLL_NOW = 0;
     // TETHER CURVE: for bound RIGOR heads, mean push vs s = (P - E).(-u): the pivot's offset from the motor base along the
     // GLIDE direction (nm). s > 0: the S2 points along the glide (anchor geometry); s < 0: against it (muscle geometry).
     static final int TC_BINS = 24; static final double TC_LO = -60.0, TC_W = 5.0;
@@ -368,6 +373,12 @@ public class SiteNormalLongGlideHarness {
                 case "-nativerest" -> STRAIGHTREST = false;    // the superseded pre-2026-08-17 rest pose
                 case "-bothstrands" -> ExplicitCompleteMatHarness.TWO_STRAND_SITES = true;  // now default; kept so old invocations parse
                 case "-onestrand" -> ExplicitCompleteMatHarness.TWO_STRAND_SITES = false;   // superseded single-strand lattice
+                // -site-lattice every4|native (prototype 2026-12-07, jba). native = a binding site on EVERY actin subunit
+                // (rise 2.75 nm, -166.5 deg/subunit: both long-pitch strands, decorated-actin 1:1). Canon is every4.
+                case "-site-lattice" -> { String lat = args[++i];
+                    if (!lat.equals("every4") && !lat.equals("native"))
+                        throw new IllegalArgumentException("-site-lattice: only every4 (canon) or native are supported here, got " + lat);
+                    ChiralSiteHarness.PATH_B_SITE_MODE = ChiralSiteHarness.latticeCode(lat); }
                 case "-gpu" -> GPU_MODE = true;
                 case "-devicecull" -> ExplicitCompleteMatHarness.DEVICE_CULL = true;
                 case "-nohires" -> NO_HIRES = true;
@@ -533,6 +544,14 @@ public class SiteNormalLongGlideHarness {
         } else if (PAIRS_TABLE != null) {
             PAIRS_DESC = "-pairs-table " + PAIRS_TABLE + ": " + PairsTable.install(PAIRS_TABLE, TwoBodyConverterMotor.G4_MONO, ETA, DT);
         }
+        if (ChiralSiteHarness.PATH_B_SITE_MODE == 1) {
+            // native already contains both strands (consecutive subunits alternate strands), so the +1-subunit
+            // two-strand partner would DUPLICATE the next site under a different id: switch it off. The bounded
+            // site search (half-width in sites) must still span the capture window at the 4x finer rise:
+            // (12 nm capture + rise/2) / 2.75 nm < 5. every4 keeps 3 (covers +/-32 nm), so canon is unchanged.
+            ExplicitCompleteMatHarness.TWO_STRAND_SITES = false;
+            ExplicitCompleteMatHarness.SITE_SEARCH_HALF = 5;
+        }
         if (!gates && !run && !report) { gates = true; run = true; }
         if (RANDBASE && !RANDBASE_SEED_SET) ExplicitCompleteMatHarness.RAND_BASE_SEED = SEED;   // for the banner; scene() re-keys
         banner();
@@ -684,6 +703,12 @@ public class SiteNormalLongGlideHarness {
         System.out.println("  rectifiable component: a bias that survives averaging over the poses a bound head explores.");
     }
 
+    /** The site lattice as run: canon "every4+partner(two-strand)"; prototype "native(every-subunit)". */
+    static String latticeDesc() {
+        if (ChiralSiteHarness.PATH_B_SITE_MODE == 1) return "native(every-subunit)";
+        return ExplicitCompleteMatHarness.TWO_STRAND_SITES ? "every4+partner(two-strand)" : "every4";
+    }
+
     static void banner() {
         System.out.println();
         // 2026-09-18: this banner used to assert "EXECUTION = CPU ... no GPU work is launched"
@@ -707,7 +732,7 @@ public class SiteNormalLongGlideHarness {
                 MX, MY, DENS, DT, ETA);
         System.out.printf(Locale.US, "  filament %d segments (contour on the SCENE line), Brownian ON; motor Brownian ON%n", FIL_SEGS);
         System.out.printf(Locale.US, "  PAIRS chain: %s%n", PAIRS_DESC);
-        System.out.printf(Locale.US, "  SITE_NORMAL_BIND ON, g6 RETIRED, g2 RETIRED, every4 sparse helical sites%n");
+        System.out.printf(Locale.US, "  SITE_NORMAL_BIND ON, g6 RETIRED, g2 RETIRED, %s helical sites%n", latticeDesc());
         System.out.printf(Locale.US, "  RAND_BASE_AZ %s%s, no phenomenological twirl torque, no steric%n",
                 RANDBASE ? "ON" : "OFF", RANDBASE ? " (seed " + ExplicitCompleteMatHarness.RAND_BASE_SEED + ")" : "");
         System.out.printf(Locale.US, "  [ATP]           = %s -> atpOn %.4g /s%n",
@@ -1666,7 +1691,7 @@ public class SiteNormalLongGlideHarness {
             }
             if (CULL_PROBE > 0 && t % CULL_PROBE == 0) cullProbe(G, e, t);
             if (LAWN_HIST > 0 && t % LAWN_HIST == 0) lawnHist(G, e, t, true);
-            if (EPISODES > 0 && t % EPISODES == 0) episodes(G, e, t);
+            if (EPISODES > 0 && t % EPISODES == 0) { EP_ROLL_NOW = rollAcc; episodes(G, e, t); }
 
             // ---- checkpoint --------------------------------------------------------------------------
             if ((t % CKPT_EVERY == 0 || (t - t0 < 20_000 && t % 2_000 == 0)) && t > t0) {
@@ -2158,9 +2183,10 @@ public class SiteNormalLongGlideHarness {
             epCosStroke = new double[N]; epCosS2 = new double[N]; epExtB = new double[N]; epTPi = new double[N]; epIW = new double[N]; epGeo = new double[4 * N]; epExt2 = new double[N]; epExt3 = new double[N]; epNE2 = new int[N]; epNE3 = new int[N]; epN = new int[N]; epN0 = new int[N]; epN2 = new int[N]; epN3 = new int[N];
             epOn = new boolean[N];
             epJ0 = new double[N]; epJ2 = new double[N]; epJ3 = new double[N]; epJW = new double[N];
+            epSite = new int[N]; epTel = new double[5 * N];
         }
         Path p = Path.of(OUT, "episodes.tsv");
-        if (!Files.exists(p)) Files.writeString(p, "motor\tt_bind_s\tdur_s\tmeanF_pN\tmeanForceDotFil_pN\tmeanF_ADPPi_pN\tmeanF_ADP_pN\tmeanF_rigor_pN\tfrac_ADPPi\tfrac_ADP\tfrac_rigor\tcos_stroke\tcos_S2\tcensored\ts2_ext_bind\ts2_ext_ADPPi\ts2_ext_ADP\tI_ADPPi_pNus\tI_ADPearly_pNus\tI_ADPlate_pNus\tI_rigor_pNus\tbase_perp_h_nm\tbase_perp_z_nm\tbase_ax_nm\ts2_elev_deg\tJ_ADPPi_pNnmus\tJ_ADPearly_pNnmus\tJ_ADPlate_pNnmus\tJ_rigor_pNnmus\n");
+        if (!Files.exists(p)) Files.writeString(p, "motor\tt_bind_s\tdur_s\tmeanF_pN\tmeanForceDotFil_pN\tmeanF_ADPPi_pN\tmeanF_ADP_pN\tmeanF_rigor_pN\tfrac_ADPPi\tfrac_ADP\tfrac_rigor\tcos_stroke\tcos_S2\tcensored\ts2_ext_bind\ts2_ext_ADPPi\ts2_ext_ADP\tI_ADPPi_pNus\tI_ADPearly_pNus\tI_ADPlate_pNus\tI_rigor_pNus\tbase_perp_h_nm\tbase_perp_z_nm\tbase_ax_nm\ts2_elev_deg\tJ_ADPPi_pNnmus\tJ_ADPearly_pNnmus\tJ_ADPlate_pNnmus\tJ_rigor_pNnmus\tsite_id\tsite_az_deg\tbase_az_deg\tmismatch_deg\txi_nm\troll_rad\n");
         StringBuilder out = new StringBuilder();
         boolean pulled = false;
         for (int m = 0; m < N; m++) {
@@ -2185,6 +2211,7 @@ public class SiteNormalLongGlideHarness {
                         double sP = (e.nodes.get((3 * M) * N + m) - ex) * ux + (e.nodes.get((3 * M + 1) * N + m) - ey) * uy + (Pz - ez) * uz;
                         epGeo[4 * m] = Math.sqrt(px * px + py * py) * 1e3; epGeo[4 * m + 1] = -pz * 1e3; epGeo[4 * m + 2] = sP * 1e3;
                         epGeo[4 * m + 3] = Math.toDegrees(Math.atan2(Pz - ez, cl));
+                        attachTelemetry(G, e, m, bs, px, py, pz, ex, ey, ez);
                     }
                 }
                 // PUSH = the bond's force ON THE FILAMENT along the pointed (glide) direction, from the seg-side reaction
@@ -2237,6 +2264,32 @@ public class SiteNormalLongGlideHarness {
         out.append(String.format(Locale.US, "\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f\t%.2f%n", epSumF2[m] * h, epIW[m] * h, (epSumF3[m] - epIW[m]) * h, epSumF0[m] * h,
                 epGeo[4 * m], epGeo[4 * m + 1], epGeo[4 * m + 2], epGeo[4 * m + 3],
                 epJ2[m] * h * 1e21, epJW[m] * h * 1e21, (epJ3[m] - epJW[m]) * h * 1e21, epJ0[m] * h * 1e21));
+        out.setLength(out.length() - System.lineSeparator().length());
+        out.append(String.format(Locale.US, "\t%d\t%.3f\t%.3f\t%.3f\t%.3f\t%.5f%n", epSite[m], epTel[5 * m], epTel[5 * m + 1],
+                epTel[5 * m + 2], epTel[5 * m + 3], epTel[5 * m + 4]));
+    }
+    /** Attachment telemetry (output only; reads host arrays already used by azClass and the episode geometry block).
+     *  (px,py,pz) = base E minus the segment centre with its axial part removed (um); (ex,ey,ez) = base E (um). */
+    static void attachTelemetry(TwoBodyConverterMotor.Glide2D G, ExplicitCompleteMatHarness.ExMat e, int m, int bs,
+                                double px, double py, double pz, double ex, double ey, double ez) {
+        var f = G.fil; int nSeg = G.nSeg;
+        double ux = f.uVec.get(bs), uy = f.uVec.get(nSeg+bs), uz = f.uVec.get(2*nSeg+bs);
+        double yx = f.yVec.get(bs), yy = f.yVec.get(nSeg+bs), yz = f.yVec.get(2*nSeg+bs);
+        double zx = uy*yz-uz*yy, zy = uz*yx-ux*yz, zz = ux*yy-uy*yx;
+        double a = G.mot.bindAzim.get(m), ca = Math.cos(a), sa = Math.sin(a);
+        double nx = ca*yx + sa*zx, ny = ca*yy + sa*zy, nz = ca*yz + sa*zz;          // site outward normal
+        double dux = -G.eup[0], duy = -G.eup[1], duz = -G.eup[2];                    // lawn-facing direction ...
+        double dd = dux*ux + duy*uy + duz*uz; dux -= dd*ux; duy -= dd*uy; duz -= dd*uz; // ... perpendicular to the axis
+        double dl = Math.sqrt(dux*dux + duy*duy + duz*duz); dux /= dl; duy /= dl; duz /= dl;
+        double sx = uy*duz-uz*duy, sy = uz*dux-ux*duz, sz = ux*duy-uy*dux;            // u x down: + = right-hand about u
+        double siteAz = Math.atan2(nx*sx + ny*sy + nz*sz, nx*dux + ny*duy + nz*duz);
+        double baseAz = Math.atan2(px*sx + py*sy + pz*sz, px*dux + py*duy + pz*duz);
+        double mis = siteAz - baseAz; mis = Math.atan2(Math.sin(mis), Math.cos(mis));
+        double half = 0.5 * f.segLength.get(bs), foot = G.mot.bindArc.get(m) - half;    // site axial offset from seg centre
+        double baseAx = (ex - f.coord.get(bs))*ux + (ey - f.coord.get(nSeg+bs))*uy + (ez - f.coord.get(2*nSeg+bs))*uz;
+        epSite[m] = e.bindSite.get(m);
+        epTel[5*m] = Math.toDegrees(siteAz); epTel[5*m+1] = Math.toDegrees(baseAz); epTel[5*m+2] = Math.toDegrees(mis);
+        epTel[5*m+3] = (foot - baseAx) * 1e3; epTel[5*m+4] = EP_ROLL_NOW;
     }
     /** S2 extension of motor m: 3D end-to-end (base node 0 -> pivot node M) over the contour (sum of node-to-node lengths). */
     static double s2Ext(ExplicitCompleteMatHarness.ExMat e, int m) {
@@ -2393,7 +2446,7 @@ public class SiteNormalLongGlideHarness {
               + "  \"fil_segments\": %d,\n  \"contour_um\": %.6f,\n  \"beam_nodes_M\": %d,\n  \"queryR_nm\": %.3f,\n"
               + "  \"cull\": \"per-segment UNION (MatSoaSlice.matCull)\",\n  \"s2_workers\": %d,\n"
               + "  \"site_normal_bind\": true,\n  \"head_tilt_3d\": true,\n  \"g6_retired\": true,\n  \"g2_retired\": true,\n"
-              + "  \"site_lattice\": \"" + (ExplicitCompleteMatHarness.TWO_STRAND_SITES ? "every4+partner(two-strand)" : "every4")
+              + "  \"site_lattice\": \"" + latticeDesc()
               + "\",\n  \"s2dir_gate_deg\": " + (S2DIR_GATE_CLI >= 0 ? String.valueOf(S2DIR_GATE_CLI) : "null")
               + ",\n  \"s2_len_nm\": " + (S2_LEN_NM_CLI > 0 ? String.valueOf(S2_LEN_NM_CLI) : "40.0")
               + ",\n  \"s2_swivel\": " + (SWIVEL_CLI ? "true" : "false")
