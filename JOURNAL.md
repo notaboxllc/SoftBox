@@ -1,5 +1,19 @@
 # Soft Box Project Journal
 
+### 2026-12-10 — SPIKE LOG: spikes.tsv for the rare nN bond-force spikes (output only)
+
+**Why.** Every low-ATP run (v5, v6) logs 1-12 bond-force spikes >200 pN per 3 s (peaks 0.5-10 nN), always on rigor
+heads in long bonds (0.6 to >100 ms), lasting 1-2 steps; none at saturating ATP. Leading guess: with rupture off, a
+long rigor bond is dragged until the S2 goes taut and the stiff axial mode overshoots at dt. Alternatives: a site /
+segment hand-off jump, a z-slab wall kick.
+**What.** `-spike-log-pn <pN>` (default 200; 0 = off), `-spike-max-rows` (default 5000). Each step whose largest bond
+force exceeds the threshold writes a `spikes.tsv` row for that motor, plus one `after` row on the next step: force now
+and previous step, axial/perpendicular to the segment, segment/site/arc now and previous step, S2 extension, max S2
+link strain and the axial force it implies (ks, l0 per motor), lowest free S2 node above the floor, filament floor and
+ceiling clearance. Uses only host data plus the lean demand pull the episode log already does.
+**Checks.** v7 canon gate PASS (bit-identical). Functional run (lawn 02, 40k steps, threshold 8 pN): 266 spike + 208
+after rows, columns consistent.
+
 ### 2026-12-09 — CANON_V6_PAIR finished; v7 merged; CANON_V7 started
 
 **v6 psi+4, 10 uM, d400, 3 s, lawns 02-04 (turns/um, SE from 0.25 s blocks after a 5 ms burn):** -1.20 +- 0.73 /

@@ -163,6 +163,10 @@ public class SiteNormalLongGlideHarness {
      *  cos(S2 chord E->P, barbed direction). Detachment-limited gliding predicts a ~zero mean force per episode at
      *  steady speed; episodes that are net-negative are the drag that stalls the filament. */
     static int EPISODES = 0;
+    // 2026-12-10 SPIKE LOG (output only): one spikes.tsv row per step whose largest bond force exceeds SPIKE_PN, plus the
+    // following step for the same motor, with the S2 / bond / site / wall state needed to tell a taut-S2 overshoot from a
+    // site jump or a wall kick. -spike-log-pn <pN> (0 = off), capped at SPIKE_MAX_ROWS rows per run segment.
+    static double SPIKE_PN = 200; static int SPIKE_MAX_ROWS = 5000;
     /** -dump-motors <id,id,...>: build the scene exactly as -run would (all CLI flags), print each listed motor's
      *  as-built geometry (base point E, pivot P, stroke axis, S2 direction, cull site) and exit. No stepping, no GPU. */
     static String DUMP_MOTORS = null;
@@ -384,6 +388,8 @@ public class SiteNormalLongGlideHarness {
                 case "-nohires" -> NO_HIRES = true;
                 case "-cullprobe" -> CULL_PROBE = Integer.parseInt(args[++i]);
                 case "-episodes" -> EPISODES = Integer.parseInt(args[++i]);
+                case "-spike-log-pn" -> SPIKE_PN = Double.parseDouble(args[++i]);
+                case "-spike-max-rows" -> SPIKE_MAX_ROWS = Integer.parseInt(args[++i]);
                 case "-ep-win-us" -> EP_WIN = Double.parseDouble(args[++i]) * 1e-6;
                 case "-dump-motors" -> DUMP_MOTORS = args[++i];
                 case "-s2dir-gate-deg" -> S2DIR_GATE_CLI = Double.parseDouble(args[++i]);
@@ -1426,6 +1432,11 @@ public class SiteNormalLongGlideHarness {
         float fxPeakArc = Float.NaN;
         int forceStrikes = 0;
         int[] prevBs = new int[N], age = new int[N], prevNu = new int[N];
+        // spike log: this step's and the previous step's bond force / segment / site / arc for bound motors
+        double[] spkF = new double[N], spkFp = new double[N]; int[] spkSeg = new int[N], spkSegP = new int[N], spkSite = new int[N], spkSiteP = new int[N];
+        float[] spkArc = new float[N], spkArcP = new float[N];
+        java.util.Arrays.fill(spkSeg, -1); java.util.Arrays.fill(spkSegP, -1); java.util.Arrays.fill(spkSite, -1); java.util.Arrays.fill(spkSiteP, -1);
+        int spikeRows = 0, spikeFollow = -1;
         for (int m = 0; m < N; m++) { prevBs[m] = G.mot.boundSeg.get(m); prevNu[m] = G.mot.nucleotideState.get(m); age[m] = -1; }
         // CENSUS BLOCK-SKIP (-chunkocc): every census quantity comes from motors bound NOW or bound LAST step. The
         // device's per-block "any bound" bits (siteStats tail, computed after the last bind and before any unbind,
@@ -1502,6 +1513,7 @@ public class SiteNormalLongGlideHarness {
                 if (bs >= 0 && prevBs[m] < 0) captures++;
                 if (bs < 0 && prevBs[m] >= 0) {
                     detach++;
+                    spkSeg[m] = -1; spkSite[m] = -1; spkF[m] = 0;
                     if (age[m] >= 0) { residSteps += age[m]; residN++; }
                     if (nu == MotorStore.NUC_ATP) detachAtp++;
                     else if (nu == MotorStore.NUC_NONE) detachRigor++; else detachOther++;
@@ -1572,6 +1584,8 @@ public class SiteNormalLongGlideHarness {
                 maxFaxPn = Math.max(maxFaxPn, Math.abs(fax) * 1e12);
                 double fmag = Math.sqrt(sq(G.bondData.get(d+6)) + sq(G.bondData.get(d+7)) + sq(G.bondData.get(d+8))) * 1e12;
                 if (fmag > maxFstep) { maxFstep = fmag; maxFm = m; }
+                spkFp[m] = spkF[m]; spkSegP[m] = spkSeg[m]; spkSiteP[m] = spkSite[m]; spkArcP[m] = spkArc[m];
+                spkF[m] = fmag; spkSeg[m] = bs; spkSite[m] = e.bindSite.get(m); spkArc[m] = G.mot.bindArc.get(m);
                 azOcc[azClass(G, m, bs, nSeg)]++;
             }
             boundStepsAcc += nb; maxNb = Math.max(maxNb, nb);
@@ -1614,6 +1628,15 @@ public class SiteNormalLongGlideHarness {
                 fxPeakNuc = (maxFm >= 0) ? G.mot.nucleotideState.get(maxFm) : -1;
                 fxPeakSeg = (maxFm >= 0) ? G.mot.boundSeg.get(maxFm) : -1;
                 fxPeakArc = (maxFm >= 0) ? G.mot.bindArc.get(maxFm) : Float.NaN;
+            }
+            if (SPIKE_PN > 0 && spikeRows < SPIKE_MAX_ROWS) {
+                if (maxFstep > SPIKE_PN) {
+                    spikeRow(G, e, t, maxFm, "spike", age[maxFm], nb, spkF, spkFp, spkSeg, spkSegP, spkSite, spkSiteP, spkArc, spkArcP);
+                    spikeRows++; spikeFollow = maxFm;
+                } else if (spikeFollow >= 0) {
+                    spikeRow(G, e, t, spikeFollow, "after", age[spikeFollow], nb, spkF, spkFp, spkSeg, spkSegP, spkSite, spkSiteP, spkArc, spkArcP);
+                    spikeRows++; spikeFollow = -1;
+                }
             }
             if (maxFstep > FORCE_ABSURD_PN) { forceStrikes++; if (maxFstep > worstForcePn) worstForcePn = maxFstep; }
             else forceStrikes = 0;
@@ -2290,6 +2313,43 @@ public class SiteNormalLongGlideHarness {
         epSite[m] = e.bindSite.get(m);
         epTel[5*m] = Math.toDegrees(siteAz); epTel[5*m+1] = Math.toDegrees(baseAz); epTel[5*m+2] = Math.toDegrees(mis);
         epTel[5*m+3] = (foot - baseAx) * 1e3; epTel[5*m+4] = EP_ROLL_NOW;
+    }
+    /** One spikes.tsv row for motor m at step t (output only; pulls the lean demand buffers like the episode log does). */
+    static void spikeRow(TwoBodyConverterMotor.Glide2D G, ExplicitCompleteMatHarness.ExMat e, int t, int m, String kind, int ageM, int nb,
+                         double[] F, double[] Fp, int[] seg, int[] segP, int[] site, int[] siteP, float[] arc, float[] arcP) throws IOException {
+        pullDemand();
+        int N = e.N, M = e.M, nSeg = e.nSeg, bs = G.mot.boundSeg.get(m);
+        Path p = Path.of(OUT, "spikes.tsv");
+        if (!Files.exists(p)) Files.writeString(p, "step\tt_s\tkind\tmotor\tnuc\tage_steps\tnb\tF_pN\tF_prev_pN\tF_ax_pN\tF_perp_pN"
+                + "\tseg\tseg_prev\tsite\tsite_prev\tarc_nm\tarc_prev_nm\tsegLen_nm\ts2_ext\ts2_strain_max\ts2_axial_max_pN"
+                + "\ts2_lowest_free_node_nm\tfil_floor_clear_nm\tfil_ceil_clear_nm\n");
+        double fa = Double.NaN, fp = Double.NaN, sl = Double.NaN;
+        if (bs >= 0) {
+            int d = m * 13; double fx = G.bondData.get(d+6), fy = G.bondData.get(d+7), fz = G.bondData.get(d+8);
+            double ux = G.fil.uVec.get(bs), uy = G.fil.uVec.get(nSeg + bs), uz = G.fil.uVec.get(2 * nSeg + bs);
+            double ax = fx * ux + fy * uy + fz * uz; fa = ax * 1e12;
+            fp = Math.sqrt(Math.max(0, fx*fx + fy*fy + fz*fz - ax*ax)) * 1e12; sl = G.fil.segLength.get(bs) * 1e3;
+        }
+        double ks = e.params.get(11 * N + m), l0 = e.params.get(12 * N + m), floorZ = e.params.get(14 * N + m);
+        double strainMax = 0, minZ = Double.POSITIVE_INFINITY;
+        for (int k = 0; k < M; k++) {
+            double dx = e.nodes.get((3 * k + 3) * N + m) - e.nodes.get((3 * k) * N + m), dy = e.nodes.get((3 * k + 4) * N + m) - e.nodes.get((3 * k + 1) * N + m),
+                   dz = e.nodes.get((3 * k + 5) * N + m) - e.nodes.get((3 * k + 2) * N + m);
+            double st = l0 > 0 ? (Math.sqrt(dx*dx + dy*dy + dz*dz) - l0) / l0 : 0;
+            if (Math.abs(st) > Math.abs(strainMax)) strainMax = st;
+        }
+        for (int k = 1; k <= M; k++) minZ = Math.min(minZ, e.nodes.get((3 * k + 2) * N + m));   // base node 0 sits on the floor
+        double[] hz = filHeight(G); double fl = Double.NaN, ce = Double.NaN;
+        if (ExplicitCompleteMatHarness.zSlabOn() && !Double.isNaN(ExplicitCompleteMatHarness.Z_LAWN_UM)) {
+            fl = (hz[1] - (ExplicitCompleteMatHarness.Z_LAWN_UM + ExplicitCompleteMatHarness.Z_SLAB_LO_NM * 1e-3)) * 1e3;
+            ce = ((ExplicitCompleteMatHarness.Z_LAWN_UM + ExplicitCompleteMatHarness.Z_SLAB_HI_NM * 1e-3) - hz[2]) * 1e3;
+        }
+        Files.writeString(p, String.format(Locale.US,
+                "%d\t%.7f\t%s\t%d\t%d\t%d\t%d\t%.2f\t%.2f\t%.2f\t%.2f\t%d\t%d\t%d\t%d\t%.2f\t%.2f\t%.2f\t%.4f\t%.5f\t%.2f\t%.2f\t%.2f\t%.2f%n",
+                t, t * DT, kind, m, G.mot.nucleotideState.get(m), ageM, nb, F[m], Fp[m], fa, fp,
+                seg[m], segP[m], site[m], siteP[m], arc[m] * 1e3, arcP[m] * 1e3, sl,
+                s2Ext(e, m), strainMax, strainMax * l0 * 1e-6 * ks * 1e12, (minZ - floorZ) * 1e3, fl, ce),
+                java.nio.file.StandardOpenOption.APPEND);
     }
     /** S2 extension of motor m: 3D end-to-end (base node 0 -> pivot node M) over the contour (sum of node-to-node lengths). */
     static double s2Ext(ExplicitCompleteMatHarness.ExMat e, int m) {
